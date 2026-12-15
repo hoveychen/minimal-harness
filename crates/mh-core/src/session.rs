@@ -83,6 +83,11 @@ pub trait Session: Send + Sync {
     fn interrupt_agent(&self, _agent: &str) -> Res<()> {
         unsupported("subagents")
     }
+    /// Answer an open `question` event (`id`), `answers`: one array of chosen option strings per
+    /// question, in order. `Ok(false)` when no such question is open.
+    fn answer(&self, _id: &str, _answers: &Json) -> Res<bool> {
+        unsupported("questions")
+    }
 }
 
 /// Makes sessions; `sink` receives the new session's events.

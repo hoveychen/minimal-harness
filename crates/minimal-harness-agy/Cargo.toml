@@ -1,0 +1,23 @@
+[package]
+name = "minimal-harness-agy"
+description = "minimal-harness with the agy-like harness on the Gemini API: headless exec (JSONL), stdio JSON-RPC sessions, MCP server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "minimal-harness-agy"
+path = "src/main.rs"
+
+[features]
+default = ["tls"]
+# https:// endpoints without a forward proxy, on the operating system's TLS stack
+tls = ["mh-core/tls"]
+
+[dependencies]
+mh-core = { path = "../mh-core" }
+mh-provider-gemini = { path = "../mh-provider-gemini" }
+mh-harness-agy = { path = "../mh-harness-agy" }
+mh-headless = { path = "../mh-headless" }
+mh-mcp = { path = "../mh-mcp" }
+mh-tools = { path = "../mh-tools" }
