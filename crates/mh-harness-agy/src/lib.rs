@@ -29,6 +29,7 @@ pub const EFFORTS: [&str; 7] = ["off", "minimal", "low", "medium", "high", "xhig
 pub const DEFAULT_COMPACT_AT: u64 = 840_000;
 
 /// What every agent of a session shares.
+#[derive(Clone)]
 pub struct Cfg {
     pub llm: Arc<dyn Provider>,
     /// `invoke_subagent` `Model` aliases (`flash_lite`, `flash`, `pro`); a missing one inherits.

@@ -1,0 +1,324 @@
+//! `minimal-harness-agy`: the agy-like harness (Antigravity CLI 1.5.12's prompt, tools, message
+//! wrapping and checkpoint compaction) on the public Gemini API, headless.
+//!
+//! `exec [flags] "prompt"` runs the prompt until the session settles (subagents and background
+//! tasks included) and prints the event stream on stdout, one JSON object per line. Several
+//! prompts run in one session with ` ;; ` (`/compact` compacts). Exit status: 0 when every turn
+//! completed, 1 when one failed, 2 on bad usage. `stdio` / `mcp`: the long-lived modes
+//! (`docs/stdio-protocol.md`). `models` lists the model ids the key can use.
+
+mod serve;
+
+use mh_core::json::Json;
+use mh_core::provider::Provider;
+use mh_core::session::{Session, Start, BUSY};
+use mh_harness_agy::{wire, Cfg, EFFORTS, HARNESS};
+use mh_provider_gemini::{Auth, Client, HttpTransport};
+use std::io::Write;
+use std::path::PathBuf;
+use std::sync::{mpsc, Arc, Mutex};
+use std::time::Duration;
+
+const HELP: &str = "minimal-harness-agy exec [flags] \"prompt\"   (chain prompts with \" ;; \"; /compact compacts)
+minimal-harness-agy stdio [flags]              JSON-RPC 2.0 sessions on stdin/stdout (docs/stdio-protocol.md)
+minimal-harness-agy mcp [flags]                MCP server (stdio): tools run, reply
+minimal-harness-agy models [flags]             list model ids usable with the key
+minimal-harness-agy version
+
+exec prints one JSON event per line on stdout (session.started, turn.started, item.*, usage, ..., turn.completed|turn.failed)
+and returns once the session has settled (no subagent running, no background task pending).
+
+Provider (public Gemini API):
+  --base-url URL        default https://generativelanguage.googleapis.com   env GOOGLE_GEMINI_BASE_URL
+  --api-key KEY         AI Studio API key                                  env GEMINI_API_KEY
+  --model M             default gemini-4-neon                              env MH_MODEL
+  --model-flash-lite M, --model-flash M, --model-pro M
+                        models behind invoke_subagent's Model aliases (unset: inherit)
+  --llm-proxy URL       forward proxy for model traffic                    env MH_LLM_PROXY
+  --dump-requests FILE  append every request body (JSONL)                  env MH_DUMP_REQUESTS
+Harness:
+  --workdir DIR         default the current directory                      env MH_WORKDIR
+  --effort E            off|minimal|low|medium|high|xhigh|max (default medium)  env MH_EFFORT
+  --compact-at N        checkpoint once a prompt passes N tokens (default 840000, 0 = never)
+  --app-data-dir DIR    default ~/.minimal-harness/agy (MCP schemas, artifacts)  env MH_AGY_APP_DATA_DIR
+  --skills-dir DIR      default ~/.gemini/skills (<skill>/SKILL.md)         env MH_SKILLS_DIR
+  --mcp-config FILE|URL mcpServers JSON (default off)                       env MH_MCP_CONFIG
+  --function-response-role R
+                        user (default: the public API's convention) | model (agy's form)";
+
+pub struct Opts {
+    base_url: String,
+    api_key: String,
+    model: String,
+    aliases: Vec<(String, String)>,
+    llm_proxy: Option<String>,
+    dump: Option<String>,
+    workdir: PathBuf,
+    effort: String,
+    compact_at: u64,
+    app_data_dir: PathBuf,
+    skills_dir: PathBuf,
+    mcp_config: String,
+    fr_model: bool,
+}
+
+fn home() -> PathBuf {
+    PathBuf::from(std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap_or_else(|_| ".".into()))
+}
+
+fn parse(args: &[String]) -> Result<(Opts, String), String> {
+    let mut o = Opts {
+        base_url: mh_provider_gemini::DEFAULT_BASE_URL.into(),
+        api_key: String::new(),
+        model: "gemini-4-neon".into(),
+        aliases: Vec::new(),
+        llm_proxy: None,
+        dump: None,
+        workdir: PathBuf::from("."),
+        effort: "medium".into(),
+        compact_at: mh_harness_agy::DEFAULT_COMPACT_AT,
+        app_data_dir: home().join(".minimal-harness").join("agy"),
+        skills_dir: home().join(".gemini").join("skills"),
+        mcp_config: "off".into(),
+        fr_model: false,
+    };
+    let mut kv: Vec<(String, String)> = Vec::new();
+    for (env, key) in [
+        ("GOOGLE_GEMINI_BASE_URL", "base_url"),
+        ("GEMINI_API_KEY", "api_key"),
+        ("MH_BASE_URL", "base_url"),
+        ("MH_API_KEY", "api_key"),
+        ("MH_MODEL", "model"),
+        ("MH_LLM_PROXY", "llm_proxy"),
+        ("MH_DUMP_REQUESTS", "dump_requests"),
+        ("MH_WORKDIR", "workdir"),
+        ("MH_EFFORT", "effort"),
+        ("MH_AGY_APP_DATA_DIR", "app_data_dir"),
+        ("MH_SKILLS_DIR", "skills_dir"),
+        ("MH_MCP_CONFIG", "mcp_config"),
+    ] {
+        if let Ok(v) = std::env::var(env) {
+            kv.push((key.into(), v));
+        }
+    }
+    let mut rest = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let a = &args[i];
+        match a.strip_prefix("--") {
+            Some("") => {
+                rest.extend(args[i + 1..].iter().cloned());
+                break;
+            }
+            Some(k) => {
+                if let Some((k, v)) = k.split_once('=') {
+                    kv.push((k.replace('-', "_"), v.into()));
+                } else if i + 1 < args.len() {
+                    kv.push((k.replace('-', "_"), args[i + 1].clone()));
+                    i += 1;
+                } else {
+                    return Err(format!("missing value for --{}", k));
+                }
+            }
+            None => rest.push(a.clone()),
+        }
+        i += 1;
+    }
+    let opt = |v: String| if v.is_empty() || v == "none" { None } else { Some(v) };
+    for (k, v) in kv {
+        match k.as_str() {
+            "base_url" => o.base_url = v,
+            "api_key" => o.api_key = v,
+            "model" => o.model = v,
+            "model_flash_lite" | "model_flash" | "model_pro" => o.aliases.push((k["model_".len()..].to_string(), v)),
+            "llm_proxy" => o.llm_proxy = opt(v),
+            "dump_requests" => o.dump = opt(v),
+            "workdir" => o.workdir = PathBuf::from(v),
+            "effort" => o.effort = v,
+            "compact_at" => o.compact_at = v.parse().map_err(|_| format!("bad compact-at: {}", v))?,
+            "app_data_dir" => o.app_data_dir = PathBuf::from(v),
+            "skills_dir" => o.skills_dir = PathBuf::from(v),
+            "mcp_config" => o.mcp_config = v,
+            "function_response_role" => {
+                o.fr_model = match v.as_str() {
+                    "user" => false,
+                    "model" => true,
+                    _ => return Err(format!("function-response-role must be user or model, got {}", v)),
+                }
+            }
+            _ => return Err(format!("unknown option --{}", k.replace('_', "-"))),
+        }
+    }
+    if !EFFORTS.contains(&o.effort.as_str()) {
+        return Err(format!("effort must be one of {}, got {}", EFFORTS.join("|"), o.effort));
+    }
+    o.workdir = std::fs::canonicalize(&o.workdir).map_err(|e| format!("workdir {}: {}", o.workdir.display(), e))?;
+    Ok((o, rest.join(" ")))
+}
+
+fn client(o: &Opts, model: &str) -> Result<Client, String> {
+    if o.api_key.is_empty() {
+        return Err("set GEMINI_API_KEY (or --api-key) to an AI Studio API key".into());
+    }
+    let mut c = Client::new(&o.base_url, Auth::ApiKey(o.api_key.clone()), model);
+    c.user_agent = format!("minimal-harness-agy/{} ({}; {})", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH);
+    c.transport = Box::new(HttpTransport { proxy: o.llm_proxy.clone(), timeout: Duration::from_secs(300) });
+    c.dump = o.dump.clone();
+    let wc = wire::WireCfg { fr_model: o.fr_model };
+    c.body_hook = Some(Box::new(move |r| wire::body(r, wc)));
+    c.keep_empty_sig = true;
+    Ok(c)
+}
+
+/// The shared session configuration (connects the MCP servers, writes their schemas).
+pub fn cfg(o: &Opts) -> Result<Cfg, String> {
+    let llm: Arc<dyn Provider> = Arc::new(client(o, &o.model)?);
+    let mut c = Cfg::new(llm, o.workdir.clone(), o.app_data_dir.clone());
+    for (alias, m) in &o.aliases {
+        c.models.push((alias.clone(), Arc::new(client(o, m)?)));
+    }
+    c.effort = o.effort.clone();
+    c.compact_at = o.compact_at;
+    c.skills = mh_harness_agy::prompt::load_skills(&o.skills_dir);
+    c.mcp = mh_mcp::session(&o.mcp_config, o.llm_proxy.as_deref(), Vec::new());
+    c.write_mcp_schemas();
+    Ok(c)
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let cmd = args.first().map(|s| s.as_str());
+    match cmd {
+        Some("exec") | Some("stdio") | Some("mcp") | Some("models") => {}
+        Some("version") | Some("--version") => {
+            println!("minimal-harness-agy {}", env!("CARGO_PKG_VERSION"));
+            return;
+        }
+        Some("help") | Some("--help") | Some("-h") => {
+            println!("{}", HELP);
+            return;
+        }
+        _ => {
+            eprintln!("{}", HELP);
+            std::process::exit(2);
+        }
+    }
+    let fail = |e: String| -> ! {
+        eprintln!("minimal-harness-agy: {}", e);
+        std::process::exit(2)
+    };
+    let (opts, prompt) = parse(&args[1..]).unwrap_or_else(|e| fail(e));
+    let mode = args[0].as_str();
+    if mode == "models" {
+        let c = client(&opts, &opts.model).unwrap_or_else(|e| fail(e));
+        match c.list_models() {
+            Ok(ms) => ms.iter().for_each(|m| println!("{}", m)),
+            Err(e) => {
+                eprintln!("minimal-harness-agy: {}", e);
+                std::process::exit(1)
+            }
+        }
+        return;
+    }
+    exit_on_signal();
+    if mode != "exec" {
+        if !prompt.is_empty() {
+            fail(format!("{} takes no prompt (unexpected {:?})", mode, prompt));
+        }
+        let c = cfg(&opts).unwrap_or_else(|e| fail(e));
+        serve::run(mode, c);
+        mh_tools::jobs::kill_all();
+        std::process::exit(0);
+    }
+    if prompt.trim().is_empty() {
+        fail("exec needs a prompt".into());
+    }
+    let c = cfg(&opts).unwrap_or_else(|e| fail(e));
+    let ok = exec(c, &prompt);
+    mh_tools::jobs::kill_all();
+    std::process::exit(if ok { 0 } else { 1 });
+}
+
+fn line(j: &Json) {
+    let mut o = std::io::stdout().lock();
+    let _ = writeln!(o, "{}", j.to_string());
+    let _ = o.flush();
+}
+
+/// Each prompt is a turn of one session; the next starts once the session has settled.
+fn exec(c: Cfg, prompt: &str) -> bool {
+    for (name, e) in &c.mcp.failed {
+        line(&Json::obj().with("type", "error").with("message", format!("MCP server {}: {}", name, e)));
+    }
+    let (tx, rx) = mpsc::channel::<(bool, bool)>();
+    let tx = Mutex::new(tx);
+    let sink = Arc::new(move |j: Json| {
+        line(&j);
+        match j.str("type") {
+            Some(t @ ("turn.completed" | "turn.failed")) => {
+                let settled = j.get("settled").and_then(|b| b.as_bool()).unwrap_or(true);
+                let _ = tx.lock().unwrap().send((t == "turn.completed", settled));
+            }
+            _ => {}
+        }
+    });
+    let s: Arc<dyn Session> = match mh_harness_agy::session::start(c, Start::default(), sink) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("minimal-harness-agy: {}", e);
+            return false;
+        }
+    };
+    let info = s.info();
+    line(&Json::obj().with("type", "session.started").with("session_id", s.id()).with("harness", HARNESS).with("model", info.str("model").unwrap_or("")));
+    let mut ok = true;
+    'prompts: for p in prompt.split(" ;; ") {
+        loop {
+            match s.start_turn(p, &[], None) {
+                Ok(_) => break,
+                Err((BUSY, _)) => std::thread::sleep(Duration::from_millis(20)),
+                Err((_, e)) => {
+                    eprintln!("minimal-harness-agy: {}", e);
+                    ok = false;
+                    break 'prompts;
+                }
+            }
+        }
+        loop {
+            match rx.recv() {
+                Ok((done, settled)) => {
+                    ok &= done;
+                    if settled && !s.busy() {
+                        break;
+                    }
+                }
+                Err(_) => break 'prompts,
+            }
+        }
+        if !ok {
+            break;
+        }
+    }
+    s.close();
+    ok
+}
+
+// C runtime: POSIX, and the Microsoft CRT on Windows (SIGINT 2, SIGTERM 15, SIGBREAK 21)
+extern "C" {
+    fn signal(sig: i32, handler: extern "C" fn(i32)) -> usize;
+    fn _exit(code: i32) -> !;
+}
+
+extern "C" fn on_exit_signal(sig: i32) {
+    mh_tools::jobs::kill_all();
+    unsafe { _exit(128 + sig) }
+}
+
+/// Kill background shell process groups on SIGHUP/SIGINT/SIGTERM (Windows: Ctrl+C, Ctrl+Break).
+fn exit_on_signal() {
+    unsafe {
+        for sig in if cfg!(windows) { [2, 15, 21] } else { [1, 2, 15] } {
+            signal(sig, on_exit_signal);
+        }
+    }
+}

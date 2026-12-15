@@ -10,6 +10,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "mh-harness-agy"
+version = "0.1.0"
+dependencies = [
+ "mh-core",
+ "mh-mcp",
+ "mh-provider-gemini",
+ "mh-tools",
+]
+
+[[package]]
 name = "mh-harness-dsh"
 version = "0.1.0"
 dependencies = [
@@ -77,6 +87,18 @@ dependencies = [
  "mh-core",
  "mh-provider",
  "regex-lite",
+]
+
+[[package]]
+name = "minimal-harness-agy"
+version = "0.1.0"
+dependencies = [
+ "mh-core",
+ "mh-harness-agy",
+ "mh-headless",
+ "mh-mcp",
+ "mh-provider-gemini",
+ "mh-tools",
 ]
 
 [[package]]

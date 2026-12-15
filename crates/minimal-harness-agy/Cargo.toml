@@ -20,3 +20,4 @@ mh-provider-gemini = { path = "../mh-provider-gemini" }
 mh-harness-agy = { path = "../mh-harness-agy" }
 mh-headless = { path = "../mh-headless" }
 mh-mcp = { path = "../mh-mcp" }
+mh-tools = { path = "../mh-tools" }

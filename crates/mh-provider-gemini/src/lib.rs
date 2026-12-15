@@ -101,6 +101,8 @@ pub struct Client {
     /// A harness with its own body shape (agy-like: per-tool declaration objects, its own
     /// generationConfig and history rules) builds the whole request body here.
     pub body_hook: Option<Box<dyn Fn(&Req) -> Json + Send + Sync>>,
+    /// Keep a signature that arrives on an empty text part (agy-like; gemini-cli drops it).
+    pub keep_empty_sig: bool,
 }
 
 impl Client {
@@ -115,6 +117,7 @@ impl Client {
             dump: None,
             delay_scale: 1.0,
             body_hook: None,
+            keep_empty_sig: false,
         }
     }
 
@@ -268,7 +271,7 @@ impl Provider for Client {
                     connect_delay = (connect_delay * 2).min(CONNECT_MAX_MS);
                     (e, d, CONNECT_MAX_ATTEMPTS.saturating_sub(1))
                 }
-                Ok(resp) => match stream::translate(resp.body, r.abort, on) {
+                Ok(resp) => match stream::translate_opts(resp.body, r.abort, on, self.keep_empty_sig) {
                     Ok(v) => return Ok(v),
                     Err(stream::Fail::Aborted) => return Err(ABORTED.into()),
                     Err(stream::Fail::Fatal(e)) => return Err(e),

@@ -79,6 +79,9 @@ pub struct Acc {
     thought_open: bool,
     /// `{name}_{ms}_` prefix stem for synthesized call ids (gemini-cli turn.ts).
     stamp: u64,
+    /// A signature on an empty text part goes to the text run before it (agy keeps it on the
+    /// answer's text part) instead of being dropped with the part (gemini-cli).
+    pub keep_empty_sig: bool,
 }
 
 impl Acc {
@@ -162,6 +165,12 @@ impl Acc {
             }
             if let Some(t) = p.str("text") {
                 if t.is_empty() {
+                    if let (true, Some(sg), Some(Block::Text(_))) = (self.keep_empty_sig, sig, self.blocks.last()) {
+                        let at = self.blocks.len() - 1;
+                        if !matches!(at.checked_sub(1).map(|i| &self.blocks[i]), Some(Block::Reasoning { text, .. }) if text.is_empty()) {
+                            self.blocks.insert(at, Block::Reasoning { text: String::new(), sig: Some(sg.to_string()) });
+                        }
+                    }
                     continue; // isEmptyTextPart: dropped, signature too
                 }
                 on(Ev::Text(t));
@@ -238,7 +247,13 @@ impl Acc {
 
 /// Read one SSE response to the end and validate it.
 pub fn translate<R: Read>(r: R, abort: &AtomicBool, on: &mut dyn FnMut(Ev)) -> Result<Reply, Fail> {
+    translate_opts(r, abort, on, false)
+}
+
+/// [`translate`]; `keep_empty_sig`: see [`Acc::keep_empty_sig`].
+pub fn translate_opts<R: Read>(r: R, abort: &AtomicBool, on: &mut dyn FnMut(Ev), keep_empty_sig: bool) -> Result<Reply, Fail> {
     let mut acc = Acc::new();
+    acc.keep_empty_sig = keep_empty_sig;
     sse(r, abort, |d| {
         let j = Json::parse(d).map_err(|e| Fail::Retry(format!("bad stream chunk: {}", e)))?;
         acc.chunk(&j, on)
