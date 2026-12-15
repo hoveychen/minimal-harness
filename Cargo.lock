@@ -33,6 +33,7 @@ name = "mh-harness-codex"
 version = "0.1.0"
 dependencies = [
  "mh-core",
+ "mh-quickjs",
  "mh-siwc",
 ]
 
