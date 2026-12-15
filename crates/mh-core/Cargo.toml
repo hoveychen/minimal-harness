@@ -1,0 +1,14 @@
+[package]
+name = "mh-core"
+description = "minimal-harness core: message model, events, Provider trait, JSON and a plain HTTP/1.1 client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = []
+# https:// without a forward proxy, on the operating system's TLS stack
+tls = ["dep:mh-tls"]
+
+[dependencies]
+mh-tls = { path = "../mh-tls", optional = true }

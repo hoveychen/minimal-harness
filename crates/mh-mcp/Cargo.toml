@@ -1,0 +1,10 @@
+[package]
+name = "mh-mcp"
+description = "minimal-harness MCP client (stdio and Streamable HTTP), as dsh-mcp-client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mh-core = { path = "../mh-core" }
+mh-tools = { path = "../mh-tools" }
