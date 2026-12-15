@@ -2,10 +2,12 @@
 """Scripted OpenAI Responses API mock. Logs every request to LOG (JSONL: method, path, headers, body)
 and answers POST */responses with the next scripted reply as SSE.
 usage: oai_mock.py PORT SCRIPT.json LOG.jsonl
-SCRIPT.json: {"responses": [[output_item, ...], ...]}  output items: message / function_call / custom_tool_call
+SCRIPT.json: {"responses": [entry, ...]}  entry: [output_item, ...] or {"items": [...], "usage": {...}}
+output items: message / function_call / custom_tool_call / reasoning
 """
 import json, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+DEF_USAGE = {"input_tokens": 100, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 10, "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 110}
 PORT, SCRIPT, LOG = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 script = json.load(open(SCRIPT))
 n = {"r": 0}
@@ -25,7 +27,8 @@ class H(BaseHTTPRequestHandler):
             return self._send(404, "application/json", b'{"error":{"message":"mock: unknown path"}}')
         i = n["r"]; n["r"] += 1
         rs = script["responses"]
-        items = rs[i] if i < len(rs) else [{"type": "message", "role": "assistant", "id": "msg_x", "content": [{"type": "output_text", "text": "(mock: script exhausted)", "annotations": []}]}]
+        e = rs[i] if i < len(rs) else [{"type": "message", "role": "assistant", "id": "msg_x", "content": [{"type": "output_text", "text": "(mock: script exhausted)", "annotations": []}]}]
+        items, usage = (e["items"], e.get("usage", DEF_USAGE)) if isinstance(e, dict) else (e, DEF_USAGE)
         rid = "resp_%d" % (i + 1)
         evs = [{"type": "response.created", "response": {"id": rid, "status": "in_progress", "output": []}}]
         for k, it in enumerate(items):
@@ -35,8 +38,7 @@ class H(BaseHTTPRequestHandler):
                 t = it["content"][0]["text"]
                 evs.append({"type": "response.output_text.delta", "item_id": it.get("id"), "output_index": k, "content_index": 0, "delta": t})
             evs.append({"type": "response.output_item.done", "output_index": k, "item": it})
-        evs.append({"type": "response.completed", "response": {"id": rid, "status": "completed", "output": [dict(x, status="completed") for x in items],
-                    "usage": {"input_tokens": 100, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 10, "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 110}}})
+        evs.append({"type": "response.completed", "response": {"id": rid, "status": "completed", "output": [dict(x, status="completed") for x in items], "usage": usage}})
         data = b"".join(b"event: " + e["type"].encode() + b"\ndata: " + json.dumps(e).encode() + b"\n\n" for e in evs)
         self._send(200, "text/event-stream", data)
     def _log(self, raw):
