@@ -560,10 +560,8 @@ fn list_directory(ctx: &Ctx, a: &Json) -> Out {
     let mut ignored = 0;
     for e in ents {
         let name = e.file_name().to_string_lossy().to_string();
-        if ignore.iter().any(|r| r.is_match(&name)) {
-            continue;
-        }
         let p = abs.join(&name);
+        // filterFilesWithReport (counted) runs before the `ignore` globs (silent).
         if name == ".git" {
             if git {
                 ignored += 1;
@@ -572,6 +570,9 @@ fn list_directory(ctx: &Ctx, a: &Json) -> Out {
         }
         if ctx.ig.ignored(&p, false, git, gem) {
             ignored += 1;
+            continue;
+        }
+        if ignore.iter().any(|r| r.is_match(&name)) {
             continue;
         }
         let m = std::fs::metadata(&p).ok();
