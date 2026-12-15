@@ -257,22 +257,39 @@ fn line(j: &Json) {
     let _ = o.flush();
 }
 
+/// One host turn's end, as the exec loop needs it.
+struct Done {
+    ok: bool,
+    settled: bool,
+    usage: [f64; 3],
+    error: Option<String>,
+}
+
 /// Each prompt is a turn of one session; the next starts once the session has settled.
+///
+/// The session's own turns (the prompt's, then any `wake` turns subagents and background tasks
+/// open) are folded into one `turn.started` / `turn.completed` per prompt, and `state` is left
+/// out: the exec stream has the same shape as the other programs' (`mh_core::event`). `stdio` and
+/// `mcp` keep the session events as they are.
 fn exec(c: Cfg, prompt: &str) -> bool {
     for (name, e) in &c.mcp.failed {
         line(&Json::obj().with("type", "error").with("message", format!("MCP server {}: {}", name, e)));
     }
-    let (tx, rx) = mpsc::channel::<(bool, bool)>();
+    let (tx, rx) = mpsc::channel::<Done>();
     let tx = Mutex::new(tx);
-    let sink = Arc::new(move |j: Json| {
-        line(&j);
-        match j.str("type") {
-            Some(t @ ("turn.completed" | "turn.failed")) => {
-                let settled = j.get("settled").and_then(|b| b.as_bool()).unwrap_or(true);
-                let _ = tx.lock().unwrap().send((t == "turn.completed", settled));
-            }
-            _ => {}
+    let sink = Arc::new(move |j: Json| match j.str("type") {
+        Some(t @ ("turn.completed" | "turn.failed")) => {
+            let u = j.get("usage");
+            let n = |k: &str| u.and_then(|u| u.num(k)).unwrap_or(0.0);
+            let _ = tx.lock().unwrap().send(Done {
+                ok: t == "turn.completed",
+                settled: j.get("settled").and_then(|b| b.as_bool()).unwrap_or(true),
+                usage: [n("input_tokens"), n("cached_input_tokens"), n("output_tokens")],
+                error: j.get("error").and_then(|e| e.str("message")).map(String::from),
+            });
         }
+        Some("turn.started" | "state") => {}
+        _ => line(&j),
     });
     let s: Arc<dyn Session> = match mh_harness_agy::session::start(c, Start::default(), sink) {
         Ok(s) => s,
@@ -283,36 +300,51 @@ fn exec(c: Cfg, prompt: &str) -> bool {
     };
     let info = s.info();
     line(&Json::obj().with("type", "session.started").with("session_id", s.id()).with("harness", HARNESS).with("model", info.str("model").unwrap_or("")));
-    let mut ok = true;
-    'prompts: for p in prompt.split(" ;; ") {
+    let failed = |e: String| line(&Json::obj().with("type", "turn.failed").with("error", Json::obj().with("message", e)));
+    for (n, p) in prompt.split(" ;; ").enumerate() {
+        line(&Json::obj().with("type", "turn.started").with("turn", n as u64 + 1));
         loop {
             match s.start_turn(p, &[], None) {
                 Ok(_) => break,
                 Err((BUSY, _)) => std::thread::sleep(Duration::from_millis(20)),
                 Err((_, e)) => {
-                    eprintln!("minimal-harness-agy: {}", e);
-                    ok = false;
-                    break 'prompts;
+                    failed(e);
+                    s.close();
+                    return false;
                 }
             }
         }
+        let mut usage = [0.0; 3];
+        let mut error: Option<String> = None;
         loop {
             match rx.recv() {
-                Ok((done, settled)) => {
-                    ok &= done;
-                    if settled && !s.busy() {
+                Ok(d) => {
+                    for (t, x) in usage.iter_mut().zip(d.usage) {
+                        *t += x;
+                    }
+                    if !d.ok && error.is_none() {
+                        error = Some(d.error.unwrap_or_default());
+                    }
+                    if d.settled && !s.busy() {
                         break;
                     }
                 }
-                Err(_) => break 'prompts,
+                Err(_) => {
+                    error.get_or_insert_with(|| "session ended".into());
+                    break;
+                }
             }
         }
-        if !ok {
-            break;
+        if let Some(e) = error {
+            failed(e);
+            s.close();
+            return false;
         }
+        let u = |i: usize| usage[i] as u64;
+        line(&Json::obj().with("type", "turn.completed").with("usage", Json::obj().with("input_tokens", u(0)).with("cached_input_tokens", u(1)).with("output_tokens", u(2))));
     }
     s.close();
-    ok
+    true
 }
 
 // C runtime: POSIX, and the Microsoft CRT on Windows (SIGINT 2, SIGTERM 15, SIGBREAK 21)

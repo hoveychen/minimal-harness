@@ -18,9 +18,9 @@ yet — you build from source (below). Version 0.1.0; flags and the protocols ma
 
 | program | reproduces | model provider | authentication | modes | size (Linux x64) |
 |---|---|---|---|---|---|
-| `minimal-harness-dsh` | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh): 24 tools, subagents, plan mode, goals, skills | DeepSeek official API (default model `deepseek-flash`) — or your ChatGPT plan | `DEEPSEEK_API_KEY` — or `login` (Sign in with ChatGPT) | `exec` `stdio` `mcp` | 815,288 B |
+| `minimal-harness-dsh` | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh): 24 tools, subagents, plan mode, goals, skills | DeepSeek official API (default model `deepseek-flash`) — or your ChatGPT plan | `DEEPSEEK_API_KEY` — or `login` (Sign in with ChatGPT) | `exec` `stdio` `mcp` | 815,352 B |
 | `minimal-harness-codex` | [OpenAI Codex CLI](https://github.com/openai/codex) rust-v0.177.4 in code mode (the model writes JavaScript that calls the tools) | OpenAI Responses API (default model `gpt-6.3-astra`) — or your ChatGPT plan | `OPENAI_API_KEY` — or `login` (Sign in with ChatGPT) | `exec` `stdio` `mcp` | 1,320,456 B ¹ |
-| `minimal-harness-agy` | Google Antigravity CLI 1.5.12: 10 tools (+3 when MCP servers are configured), subagents, `ask_question` | public Gemini API (default model `gemini-4-neon`) | `GEMINI_API_KEY` (Google AI Studio) | `exec` `stdio` `mcp` | 517,080 B |
+| `minimal-harness-agy` | Google Antigravity CLI 1.5.12: 10 tools (+3 when MCP servers are configured), subagents, `ask_question` | public Gemini API (default model `gemini-4-neon`) | `GEMINI_API_KEY` (Google AI Studio) | `exec` `stdio` `mcp` | 519,400 B |
 | `minimal-harness-gemini` | [Gemini CLI](https://github.com/google-gemini/gemini-cli) (0.75 nightly): 7 tools, `GEMINI.md`, chat compression | public Gemini API (default model `gemini-4-neon`) | `GEMINI_API_KEY` (Google AI Studio) | `exec` only | 542,360 B |
 
 ¹ Over the 1 MB budget by design: code mode embeds QuickJS. Sizes are the budgeted release build
@@ -111,8 +111,8 @@ working directory with your user's permissions, as its upstream does in full-acc
 where that is acceptable (a container or a throwaway checkout if in doubt).
 
 The agent works in the directory until it is done, then the program exits: 0 on success, 1 when the
-turn failed (e.g. a rejected key — the reason is in `turn.failed`), 2 for bad usage. Chain several
-prompts in one session with ` ;; `.
+turn failed (e.g. a rejected key — the reason is in `turn.failed`), 2 for bad usage (including no
+API key set, reported on stderr before any request). Chain several prompts in one session with ` ;; `.
 
 stdout is JSONL, one event per line. A real run (against a mock model; `item.delta` streaming lines
 removed and the long tool output shortened):
