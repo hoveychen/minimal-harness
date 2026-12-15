@@ -17,6 +17,8 @@ tls = ["mh-core/tls"]
 chat = ["mh-provider/chat"]
 # ChatGPT plan provider (Sign in with ChatGPT): --provider chatgpt and the login/accounts/models/refresh/logout subcommands
 chatgpt = ["dep:mh-siwc"]
+# computer use: Cua Driver as the MCP server cua-driver-mcp (--cua-driver); outside the 1 MiB budget
+cua = ["dep:mh-cua"]
 
 [dependencies]
 mh-core = { path = "../mh-core" }
@@ -25,3 +27,4 @@ mh-tools = { path = "../mh-tools" }
 mh-harness-dsh = { path = "../mh-harness-dsh" }
 mh-headless = { path = "../mh-headless" }
 mh-siwc = { path = "../mh-siwc", optional = true }
+mh-cua = { path = "../mh-cua", optional = true }
