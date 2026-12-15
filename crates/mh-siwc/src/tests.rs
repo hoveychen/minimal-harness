@@ -318,7 +318,7 @@ fn sse(events: &[&str]) -> String {
 fn stream_terminal_events() {
     let run = |body: String| {
         let mut deltas = String::new();
-        let r = responses::consume_stream(&mut std::io::Cursor::new(body.into_bytes()), &mut |ev| {
+        let r = responses::consume_stream(&mut std::io::Cursor::new(body.into_bytes()), None, &mut |ev| {
             if ev.str("type") == Some("response.output_text.delta") {
                 deltas.push_str(ev.str("delta").unwrap_or(""));
             }
@@ -521,7 +521,7 @@ fn full_login_then_reauth_and_inference() {
     let body = responses::request_body("gpt-a", Json::Arr(vec![Json::obj().with("role", "user").with("content", "Say exactly: Hello, world!")]), None, vec![]);
     let mut text = String::new();
     w.siwc
-        .stream(None, &body, &mut |ev| {
+        .stream(None, &body, None, &mut |ev| {
             if let Some(d) = ev.str("delta") {
                 text.push_str(d)
             }

@@ -10,11 +10,14 @@
 //!
 //! Zero dependencies; HTTP(S) goes through an injected [`transport::Transport`].
 
+pub mod cli;
 pub mod crypto;
 pub mod error;
-pub mod json;
+pub use mh_core::json;
 pub mod jwt;
+pub mod net;
 pub mod oauth;
+pub mod provider;
 pub mod responses;
 pub mod store;
 pub mod transport;
@@ -252,8 +255,9 @@ impl Siwc {
     }
 
     /// Stream one Responses request (body from [`responses::request_body`]).
-    pub fn stream(&self, client_id: Option<&str>, body: &Json, on_event: &mut dyn FnMut(&Json)) -> Result<Json> {
+    /// `abort` is polled between stream reads.
+    pub fn stream(&self, client_id: Option<&str>, body: &Json, abort: Option<&std::sync::atomic::AtomicBool>, on_event: &mut dyn FnMut(&Json)) -> Result<Json> {
         let at = self.plan_token(client_id)?;
-        responses::stream_response(self.t(), &at, body, on_event)
+        responses::stream_response(self.t(), &at, body, abort, on_event)
     }
 }

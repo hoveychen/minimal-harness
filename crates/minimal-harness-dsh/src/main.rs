@@ -5,6 +5,9 @@
 //! be chained in one session with ` ;; `. Exit status: 0 when every turn completed, 1 when one
 //! failed (its `turn.failed` line says why), 2 on bad usage.
 
+#[cfg(feature = "chatgpt")]
+mod chatgpt;
+
 use mh_core::event::Mapper;
 use mh_core::json::Json;
 use mh_core::provider::Provider;
@@ -44,6 +47,8 @@ struct Opts {
     protocol: Protocol,
     llm_proxy: Option<String>,
     dump: Option<String>,
+    #[cfg(feature = "chatgpt")]
+    sel: chatgpt::Sel,
     cfg: Config,
 }
 
@@ -51,10 +56,13 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
     let mut o = Opts {
         base_url: "https://api.deepseek.com/anthropic".into(),
         api_key: String::new(),
-        model: "deepseek-flash".into(),
+        // with the chatgpt feature the default depends on the provider (set after parsing)
+        model: if cfg!(feature = "chatgpt") { String::new() } else { "deepseek-flash".into() },
         protocol: Protocol::Messages,
         llm_proxy: None,
         dump: None,
+        #[cfg(feature = "chatgpt")]
+        sel: chatgpt::Sel::default(),
         cfg: Config::default(),
     };
     let mut kv: Vec<(String, String)> = Vec::new();
@@ -77,6 +85,12 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
     ] {
         if let Ok(v) = std::env::var(env) {
             kv.push((key.into(), v));
+        }
+    }
+    #[cfg(feature = "chatgpt")]
+    for (env, key) in chatgpt::ENV {
+        if let Ok(v) = std::env::var(env) {
+            kv.insert(0, (key.into(), v));
         }
     }
     let mut rest = Vec::new();
@@ -127,6 +141,8 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
             "proxy" => c.proxy = opt(v),
             "mcp_config" => c.mcp_config = v,
             "image_budget" => c.image_budget = num(&k, &v)?,
+            #[cfg(feature = "chatgpt")]
+            _ if o.sel.take(&k, &v)? => {}
             _ => return Err(format!("unknown option --{}", k.replace('_', "-"))),
         }
     }
@@ -134,12 +150,20 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
         return Err(format!("effort must be off|low|high|max, got {}", c.effort));
     }
     c.workdir = mh_harness_dsh::config::canonical_dir(&c.workdir).map_err(|e| format!("workdir {}: {}", c.workdir.display(), e))?;
+    #[cfg(feature = "chatgpt")]
+    if o.model.is_empty() && !o.sel.chatgpt {
+        o.model = "deepseek-flash".into();
+    }
     let prompt = rest.join(" ");
     Ok((o, prompt))
 }
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    #[cfg(feature = "chatgpt")]
+    if let Some(code) = chatgpt::subcommand(&args) {
+        std::process::exit(code);
+    }
     match args.first().map(|s| s.as_str()) {
         Some("exec") => {}
         Some("version") | Some("--version") => {
@@ -148,6 +172,8 @@ fn main() {
         }
         Some("help") | Some("--help") | Some("-h") => {
             println!("{}", HELP);
+            #[cfg(feature = "chatgpt")]
+            println!("{}\n{}", chatgpt::HELP, mh_siwc::cli::HELP);
             return;
         }
         _ => {
@@ -196,10 +222,23 @@ impl Out {
 }
 
 fn exec(o: Opts, prompt: &str) -> bool {
-    let mut client = Client::new(o.protocol, &o.base_url, &o.api_key, &o.model);
-    client.proxy = o.llm_proxy;
-    client.dump = o.dump;
-    let llm: Arc<dyn Provider> = Arc::new(client);
+    #[cfg(feature = "chatgpt")]
+    let built = chatgpt::build(&o.sel, &o.model, o.llm_proxy.clone(), o.dump.clone());
+    #[cfg(not(feature = "chatgpt"))]
+    let built: Option<Result<Arc<dyn Provider>, String>> = None;
+    let llm: Arc<dyn Provider> = match built {
+        Some(Ok(p)) => p,
+        Some(Err(e)) => {
+            eprintln!("minimal-harness-dsh: {}", e);
+            return false;
+        }
+        None => {
+            let mut client = Client::new(o.protocol, &o.base_url, &o.api_key, &o.model);
+            client.proxy = o.llm_proxy;
+            client.dump = o.dump;
+            Arc::new(client)
+        }
+    };
     let id = mh_harness_dsh::agent::new_session_id();
     let out = Arc::new(Mutex::new(Out { mapper: Mapper::new() }));
     out.lock().unwrap().line(&Json::obj().with("type", "session.started").with("session_id", id.as_str()).with("harness", HARNESS).with("model", llm.model()));

@@ -5,6 +5,7 @@ use crate::error::{Error, Result};
 use crate::json::Json;
 use crate::transport::{send, send_json, Request, Transport};
 use std::io::Read;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const MODELS_URL: &str = "https://api.openai.com/v1/models";
 pub const RESPONSES_URL: &str = "https://api.openai.com/v1/responses";
@@ -160,11 +161,15 @@ impl SseParser {
 
 /// Consume a Responses event stream. `on_event` sees every parsed event object (deltas, tool
 /// calls, …). Success is only `response.completed`; its `response` object is returned.
-pub fn consume_stream(body: &mut dyn Read, on_event: &mut dyn FnMut(&Json)) -> Result<Json> {
+/// `abort` is checked between reads; when set the stream is dropped with code `aborted`.
+pub fn consume_stream(body: &mut dyn Read, abort: Option<&AtomicBool>, on_event: &mut dyn FnMut(&Json)) -> Result<Json> {
     let mut p = SseParser::default();
     let mut evs = Vec::new();
     let mut buf = [0u8; 16 * 1024];
     loop {
+        if abort.map(|a| a.load(Ordering::Relaxed)).unwrap_or(false) {
+            return Err(Error::new("aborted", "request aborted"));
+        }
         let n = match body.read(&mut buf) {
             Ok(0) => {
                 p.finish(&mut evs);
@@ -209,7 +214,7 @@ pub fn consume_stream(body: &mut dyn Read, on_event: &mut dyn FnMut(&Json)) -> R
 }
 
 /// POST /v1/responses with `stream:true` and consume the stream.
-pub fn stream_response(t: &dyn Transport, access_token: &str, body: &Json, on_event: &mut dyn FnMut(&Json)) -> Result<Json> {
+pub fn stream_response(t: &dyn Transport, access_token: &str, body: &Json, abort: Option<&AtomicBool>, on_event: &mut dyn FnMut(&Json)) -> Result<Json> {
     let resp = send(
         t,
         Request {
@@ -234,5 +239,5 @@ pub fn stream_response(t: &dyn Transport, access_token: &str, body: &Json, on_ev
         }
     }
     let mut body = resp.body;
-    consume_stream(&mut body, on_event)
+    consume_stream(&mut body, abort, on_event)
 }

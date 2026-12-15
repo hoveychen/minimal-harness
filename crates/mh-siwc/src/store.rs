@@ -197,7 +197,7 @@ impl Store {
                 }
             }
         }
-        out.sort_by(|a, b| a.client_id.cmp(&b.client_id));
+        out.sort_unstable_by(|a, b| a.client_id.cmp(&b.client_id));
         Ok(out)
     }
 
