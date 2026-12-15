@@ -295,6 +295,7 @@ impl Stream {
             let mut outd = SecBufferDesc { version: 0, count: 1, bufs: outb.as_mut_ptr() };
             let mut attrs = 0u32;
             let mut ctx = self.ctx;
+            if std::env::var_os("MH_TLS_TRACE").is_some() { eprintln!("trace: isc in={} has_ctx={}", self.enc.len(), self.has_ctx); }
             let st = unsafe {
                 InitializeSecurityContextW(
                     &self.cred,
@@ -324,6 +325,7 @@ impl Stream {
                     sent?;
                 }
             }
+            if std::env::var_os("MH_TLS_TRACE").is_some() { eprintln!("trace: isc st=0x{:08X} out={} extra kind={} len={}", st as u32, outb[0].len, inb[1].kind, inb[1].len); }
             match st {
                 SEC_E_INCOMPLETE_MESSAGE => {
                     need_read = true;
@@ -480,10 +482,12 @@ fn verify(s: &Stream) -> io::Result<()> {
     if st != SEC_E_OK || cert.is_null() {
         return Err(status_err("certificate query", st));
     }
+    if std::env::var_os("MH_TLS_TRACE").is_some() { eprintln!("trace: cert {:p} enc={} len={}", cert, unsafe{(*cert).encoding}, unsafe{(*cert).encoded_len}); }
     let oid = SERVER_AUTH_OID.as_ptr();
     let para = ChainPara { size: size_of::<ChainPara>() as u32, usage_type: 0 /*AND*/, usage_count: 1, usage_ids: &oid };
     let mut chain = null();
     let ok = unsafe { CertGetCertificateChain(null(), cert, null(), (*cert).store, &para, 0, null(), &mut chain) };
+    if std::env::var_os("MH_TLS_TRACE").is_some() { eprintln!("trace: chain ok={ok} {:p}", chain); }
     let err = if ok == 0 {
         Some(crate::err(format!("TLS certificate chain could not be built ({})", io::Error::last_os_error())))
     } else {
@@ -491,7 +495,9 @@ fn verify(s: &Stream) -> io::Result<()> {
         let pp = PolicyPara { size: size_of::<PolicyPara>() as u32, flags: 0, extra: (&ssl as *const SslPolicyPara).cast() };
         let mut ps = PolicyStatus { size: size_of::<PolicyStatus>() as u32, error: 0, chain_index: 0, element_index: 0, extra: null() };
         let ok = unsafe { CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL, chain, &pp, &mut ps) };
+    if std::env::var_os("MH_TLS_TRACE").is_some() { eprintln!("trace: policy ok={ok} err=0x{:08X}", ps.error); }
         unsafe { CertFreeCertificateChain(chain) };
+    if std::env::var_os("MH_TLS_TRACE").is_some() { eprintln!("trace: chain freed"); }
         if ok == 0 {
             Some(crate::err(format!("TLS certificate policy check failed ({})", io::Error::last_os_error())))
         } else if ps.error != 0 {
@@ -552,6 +558,7 @@ fn acquire() -> io::Result<Handle> {
 
 pub fn connect(tcp: TcpStream, host: &str) -> io::Result<Stream> {
     let cred = acquire()?;
+    if std::env::var_os("MH_TLS_TRACE").is_some() { eprintln!("trace: acquired"); }
     let mut s = Stream {
         tcp,
         cred,
@@ -565,7 +572,9 @@ pub fn connect(tcp: TcpStream, host: &str) -> io::Result<Stream> {
         eof: false,
     };
     s.handshake()?;
+    if std::env::var_os("MH_TLS_TRACE").is_some() { eprintln!("trace: handshake ok"); }
     verify(&s)?;
+    if std::env::var_os("MH_TLS_TRACE").is_some() { eprintln!("trace: verify ok"); }
     let st = unsafe { QueryContextAttributesW(&s.ctx, SECPKG_ATTR_STREAM_SIZES, (&mut s.sizes as *mut StreamSizes).cast()) };
     if st != SEC_E_OK {
         return Err(status_err("QueryContextAttributes", st));
