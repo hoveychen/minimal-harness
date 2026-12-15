@@ -13,6 +13,8 @@
   const v8stack = (e, st) => {
     let head;
     try { head = String(e); } catch (_) { head = 'Error'; }
+    // QuickJS: "'x' is not defined"; V8: "x is not defined"
+    head = head.replace(/^ReferenceError: '([^']*)' is not defined$/, 'ReferenceError: $1 is not defined');
     if (e instanceof SyntaxError) return head;
     const frames = st.split('\n')
       .filter((l) => l.startsWith('    at ') && !l.includes('prelude.js') && !l.endsWith('(native)'))

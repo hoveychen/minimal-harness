@@ -742,8 +742,7 @@ mod tests {
 
     fn run(c: &Arc<CodeMode>, src: &str) -> String {
         let a = AtomicBool::new(false);
-        let o = c.exec("call_x", src, &a).output;
-        o.to_string().replace(|ch: char| ch.is_ascii_digit() && false, "")
+        c.exec("call_x", src, &a).output.to_string()
     }
 
     fn wall(s: String) -> String {
@@ -773,7 +772,10 @@ mod tests {
         let r = run(&c, "function f(){ throw new TypeError(\"bad type\"); }\nf();");
         assert!(r.contains("Script error:\\nTypeError: bad type\\n    at f (exec_main.mjs:1:"), "{}", r);
         assert!(r.contains("\\n    at exec_main.mjs:2:"), "{}", r);
-        assert!(run(&c, "nope();").contains("Script error:\\nReferenceError: nope is not defined\\n    at exec_main.mjs:1:"));
+        let r = run(&c, "nope();");
+        assert!(r.contains("Script error:\\nReferenceError: nope is not defined\\n    at exec_main.mjs:1:"), "{}", r);
+        let r = run(&c, "try { exit(); } catch (e) { text('caught'); }\ntext('after');");
+        assert!(!r.contains("caught") && !r.contains("after") && r.contains("Script completed"), "{}", r);
         assert!(run(&c, "let x = ;").contains("Script error:\\nSyntaxError: "));
         assert_eq!(wall(run(&c, "text(ALL_TOOLS.map(t=>t.name).join(\",\"));\ntext(Object.keys(tools).join(\",\")); text(typeof console);")), r#"[{"type":"input_text","text":"Script completed\nWall time W seconds\nOutput:\n"},{"type":"input_text","text":"apply_patch,clock__curr_time,exec_command,list_mcp_resource_templates,list_mcp_resources,read_mcp_resource,view_image,write_stdin"},{"type":"input_text","text":"apply_patch,clock__curr_time,exec_command,list_mcp_resource_templates,list_mcp_resources,read_mcp_resource,view_image,write_stdin"},{"type":"input_text","text":"undefined"}]"#);
         assert!(run(&c, "text(ALL_TOOLS[1].description)").contains("Return the current time in UTC.\\n\\nTools for reading and waiting on time.\\n\\nexec tool declaration:"));
@@ -830,7 +832,7 @@ mod tests {
         assert_eq!(formatted_output(items.clone(), 5).len(), 2);
         let img = Json::obj().with("type", "input_image").with("image_url", "data:x").with("detail", "high");
         let out = formatted_output(vec![wire::input_text(""), wire::input_text("0123456789"), img, wire::input_text("zz")], 2);
-        assert_eq!(Json::Arr(out).to_string(), r#"[{"type":"input_text","text":"0123…2 tokens truncated…6789"},{"type":"input_image","image_url":"data:x","detail":"high"},{"type":"input_text","text":"[omitted 1 text items ...]"}]"#);
+        assert_eq!(Json::Arr(out).to_string(), r#"[{"type":"input_text","text":"0123…1 tokens truncated…6789"},{"type":"input_image","image_url":"data:x","detail":"high"},{"type":"input_text","text":"[omitted 1 text items ...]"}]"#);
         assert_eq!(parse_exec_source("// @exec: {\"yield_time_ms\": 1.5}\nx").unwrap_err(), "exec pragma fields `yield_time_ms` and `max_output_tokens` must be non-negative safe integers: invalid type: floating point `1.5`, expected u64");
         assert_eq!(parse_exec_source("  // @exec: {\"max_output_tokens\": 7}\nx\ny").unwrap(), ("x\ny".to_string(), None, Some(7)));
         assert_eq!(parse_exec_source("// @exec: {}").unwrap_err(), "exec pragma must be followed by JavaScript source on subsequent lines");

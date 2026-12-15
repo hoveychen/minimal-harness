@@ -1649,28 +1649,31 @@ mod tests {
     fn tmp() -> PathBuf {
         std::env::temp_dir()
     }
-    fn session_id(out: &str) -> i32 {
-        let l = out.lines().find(|l| l.starts_with("Process running with session ID ")).expect(out);
-        l["Process running with session ID ".len()..].parse().unwrap()
+    fn ok(r: Result<Json, String>) -> Json {
+        r.unwrap_or_else(|e| panic!("{e}"))
+    }
+    fn out(r: &Json) -> &str {
+        r.str("output").unwrap()
+    }
+    fn session_id(r: &Json) -> i32 {
+        r.num("session_id").expect("session_id") as i32
     }
 
     #[test]
-    fn short_command_exits_with_exact_format() {
+    fn short_command_code_mode_result() {
         let ex = Exec::new();
-        let (out, err) = ex.exec_command(&j(r#"{"cmd":"printf 'hello world\\n'","login":false}"#), &tmp(), &no_abort());
-        assert!(!err, "{out}");
-        let lines: Vec<&str> = out.split('\n').collect();
-        assert!(lines[0].starts_with("Chunk ID: "));
-        let id = &lines[0]["Chunk ID: ".len()..];
+        let r = ok(ex.exec_command(&j(r#"{"cmd":"printf 'hello world\\n'","login":false}"#), &tmp(), &no_abort()));
+        let keys: Vec<&str> = match &r {
+            Json::Obj(m) => m.iter().map(|(k, _)| k.as_str()).collect(),
+            _ => panic!(),
+        };
+        assert_eq!(keys, ["chunk_id", "wall_time_seconds", "exit_code", "original_token_count", "output"]);
+        let id = r.str("chunk_id").unwrap();
         assert_eq!(id.len(), 6);
         assert!(id.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
-        assert!(lines[1].starts_with("Wall time: ") && lines[1].ends_with(" seconds"));
-        let secs = &lines[1]["Wall time: ".len()..lines[1].len() - " seconds".len()];
-        assert_eq!(secs.split('.').nth(1).unwrap().len(), 4);
-        assert_eq!(
-            lines[2..].join("\n"),
-            "Process exited with code 0\nOriginal token count: 3\nOutput:\nhello world\n"
-        );
+        assert_eq!(r.num("exit_code"), Some(0.0));
+        assert_eq!(r.num("original_token_count"), Some(3.0));
+        assert_eq!(out(&r), "hello world\n");
         assert_eq!(ex.session_count(), 0);
     }
 
@@ -1687,102 +1690,79 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("mh-exec-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("hello.txt"), "hello world\n").unwrap();
-        let (out, err) = ex.exec_command(&j(&format!(r#"{{"cmd":"cat hello.txt","workdir":"{}"}}"#, dir.display())), &tmp(), &no_abort());
-        assert!(!err, "{out}");
-        assert!(out.ends_with("Process exited with code 0\nOriginal token count: 3\nOutput:\nhello world\n"), "{out}");
+        let r = ok(ex.exec_command(&j(&format!(r#"{{"cmd":"cat hello.txt","workdir":"{}"}}"#, dir.display())), &tmp(), &no_abort()));
+        assert_eq!(out(&r), "hello world\n");
     }
 
     #[test]
     fn exit_code_stderr_merge_and_env() {
         let ex = Exec::new();
-        let (out, _) = ex.exec_command(&j(r#"{"cmd":"echo a; echo b 1>&2; exit 3","login":false}"#), &tmp(), &no_abort());
-        assert!(out.contains("Process exited with code 3\n"), "{out}");
-        assert!(out.contains("a\n") && out.contains("b\n"), "{out}");
-        let (out, _) = ex.exec_command(
-            &j(r#"{"cmd":"echo \"$PAGER|$NO_COLOR|$TERM|$GIT_PAGER|$CODEX_CI|$LC_ALL\"","login":false}"#),
-            &tmp(),
-            &no_abort(),
-        );
-        assert!(out.ends_with("Output:\ncat|1|dumb|cat|1|C.UTF-8\n"), "{out}");
+        let r = ok(ex.exec_command(&j(r#"{"cmd":"echo a; echo b 1>&2; exit 3","login":false}"#), &tmp(), &no_abort()));
+        assert_eq!(r.num("exit_code"), Some(3.0));
+        assert!(out(&r).contains("a\n") && out(&r).contains("b\n"), "{}", out(&r));
+        let r = ok(ex.exec_command(&j(r#"{"cmd":"echo \"$PAGER|$NO_COLOR|$TERM|$GIT_PAGER|$CODEX_CI|$LC_ALL\"","login":false}"#), &tmp(), &no_abort()));
+        assert_eq!(out(&r), "cat|1|dumb|cat|1|C.UTF-8\n");
     }
 
     #[test]
     fn long_command_yields_then_poll_until_exit() {
         let ex = Exec::new();
-        let (out, err) = ex.exec_command(
-            &j(r#"{"cmd":"echo start; sleep 1; echo done","login":false,"yield_time_ms":250}"#),
-            &tmp(),
-            &no_abort(),
-        );
-        assert!(!err, "{out}");
-        assert!(!out.contains("Process exited"), "{out}");
-        assert!(out.ends_with("Output:\nstart\n"), "{out}");
-        let id = session_id(&out);
+        let r = ok(ex.exec_command(&j(r#"{"cmd":"echo start; sleep 1; echo done","login":false,"yield_time_ms":250}"#), &tmp(), &no_abort()));
+        assert_eq!(r.get("exit_code"), None);
+        assert_eq!(out(&r), "start\n");
+        let id = session_id(&r);
         assert!((1_000..100_000).contains(&id));
         assert_eq!(ex.session_count(), 1);
         let t = Instant::now();
-        let (out, err) = ex.write_stdin(&j(&format!(r#"{{"session_id":{id}}}"#)), &no_abort());
-        assert!(!err, "{out}");
+        let r = ok(ex.write_stdin(&j(&format!(r#"{{"session_id":{id}}}"#)), &no_abort()));
         assert!(t.elapsed() < Duration::from_secs(4), "empty poll should end at exit");
-        assert!(out.contains("Process exited with code 0\n"), "{out}");
-        assert!(out.ends_with("Output:\ndone\n"), "{out}");
+        assert_eq!(r.num("exit_code"), Some(0.0));
+        assert_eq!(out(&r), "done\n");
         assert_eq!(ex.session_count(), 0);
-        let (out, err) = ex.write_stdin(&j(&format!(r#"{{"session_id":{id}}}"#)), &no_abort());
-        assert!(err);
-        assert_eq!(out, format!("write_stdin failed: Unknown process id {id}"));
+        assert_eq!(ex.write_stdin(&j(&format!(r#"{{"session_id":{id}}}"#)), &no_abort()).unwrap_err(), format!("write_stdin failed: Unknown process id {id}"));
     }
 
     #[test]
     fn unknown_session_and_parse_errors() {
         let ex = Exec::new();
+        let e = |r: Result<Json, String>| r.unwrap_err();
+        assert_eq!(e(ex.write_stdin(&j(r#"{"session_id":424242}"#), &no_abort())), "write_stdin failed: Unknown process id 424242");
+        assert_eq!(e(ex.write_stdin(&j(r#"{"chars":"x"}"#), &no_abort())), "failed to parse function arguments: missing field `session_id` at line 1 column 13");
+        assert_eq!(e(ex.exec_command(&j(r#"{"workdir":"/"}"#), &tmp(), &no_abort())), "failed to parse function arguments: missing field `cmd` at line 1 column 15");
+        assert_eq!(e(ex.exec_command(&j(r#"{}"#), &tmp(), &no_abort())), "failed to parse function arguments: missing field `cmd` at line 1 column 2");
+        assert_eq!(e(ex.exec_command(&j(r#"{"cmd":"true","yield_time_ms":"x"}"#), &tmp(), &no_abort())), "failed to parse function arguments: invalid type: string \"x\", expected u64 at line 1 column 33");
         assert_eq!(
-            ex.write_stdin(&j(r#"{"session_id":424242}"#), &no_abort()),
-            ("write_stdin failed: Unknown process id 424242".to_string(), true)
-        );
-        assert_eq!(
-            ex.write_stdin(&j(r#"{"chars":"x"}"#), &no_abort()).0,
-            "failed to parse function arguments: missing field `session_id`"
-        );
-        assert_eq!(
-            ex.exec_command(&j(r#"{"workdir":"/"}"#), &tmp(), &no_abort()).0,
-            "failed to parse function arguments: missing field `cmd`"
-        );
-        assert_eq!(
-            ex.exec_command(&j(r#"{"cmd":"true","yield_time_ms":"x"}"#), &tmp(), &no_abort()).0,
-            "failed to parse function arguments: invalid type: string \"x\", expected u64"
-        );
-        assert_eq!(
-            ex.exec_command(&j(r#"{"cmd":"true","justification":"j"}"#), &tmp(), &no_abort()).0,
+            e(ex.exec_command(&j(r#"{"cmd":"true","justification":"j"}"#), &tmp(), &no_abort())),
             "`justification` requires an explicit `sandbox_permissions`; use `sandbox_permissions: \"require_escalated\"` for unsandboxed execution, or omit `justification`."
         );
         assert_eq!(
-            ex.exec_command(&j(r#"{"cmd":"true","sandbox_permissions":"require_escalated"}"#), &tmp(), &no_abort()).0,
+            e(ex.exec_command(&j(r#"{"cmd":"true","sandbox_permissions":"require_escalated"}"#), &tmp(), &no_abort())),
             "approval policy is Never; reject command — you cannot ask for escalated permissions if the approval policy is Never"
         );
-        let (out, err) = ex.exec_command(&j(r#"{"cmd":"true","workdir":"/definitely/not/here"}"#), &tmp(), &no_abort());
-        assert!(err);
-        assert!(out.starts_with("exec_command failed: CreateProcess { message: \"Rejected(\\\"Failed to create unified exec process: "), "{out}");
+        let err = e(ex.exec_command(&j(r#"{"cmd":"true","workdir":"/definitely/not/here"}"#), &tmp(), &no_abort()));
+        assert!(err.starts_with("exec_command failed: CreateProcess { message: \"Rejected(\\\"Failed to create unified exec process: "), "{err}");
     }
 
     #[test]
     fn non_tty_stdin_closed_and_interrupt() {
         let ex = Exec::new();
-        let (out, _) = ex.exec_command(&j(r#"{"cmd":"sleep 30","login":false,"yield_time_ms":250}"#), &tmp(), &no_abort());
-        let id = session_id(&out);
-        let (out, err) = ex.write_stdin(&j(&format!(r#"{{"session_id":{id},"chars":"hi\n"}}"#)), &no_abort());
-        assert!(err);
-        assert_eq!(out, "write_stdin failed: stdin is closed for this session; rerun exec_command with tty=true to keep stdin open");
-        let (out, err) = ex.write_stdin(&j(&format!(r#"{{"session_id":{id},"chars":"\u0003"}}"#)), &no_abort());
-        assert!(!err, "{out}");
-        assert!(out.contains("Process exited with code 130\n"), "{out}");
+        let r = ok(ex.exec_command(&j(r#"{"cmd":"sleep 30","login":false,"yield_time_ms":250}"#), &tmp(), &no_abort()));
+        let id = session_id(&r);
+        assert_eq!(ex.write_stdin(&j(&format!(r#"{{"session_id":{id},"chars":"hi\n"}}"#)), &no_abort()).unwrap_err(), "write_stdin failed: stdin is closed for this session; rerun exec_command with tty=true to keep stdin open");
+        let r = ok(ex.write_stdin(&j(&format!(r#"{{"session_id":{id},"chars":"\u0003"}}"#)), &no_abort()));
+        assert_eq!(r.num("exit_code"), Some(130.0));
     }
 
     #[test]
     fn truncation_formats() {
         let ex = Exec::new();
-        let (out, _) = ex.exec_command(&j(r#"{"cmd":"seq 1 2000","login":false,"max_output_tokens":10}"#), &tmp(), &no_abort());
+        let r = ok(ex.exec_command(&j(r#"{"cmd":"seq 1 2000","login":false,"max_output_tokens":10}"#), &tmp(), &no_abort()));
         // seq 1 2000 = 8893 bytes → 2224 tokens; 10 tokens = 40 bytes kept (20 head + 20 tail); removed = ceil((8893-40)/4) = 2214.
-        assert!(out.contains("Original token count: 2224\nOutput:\nWarning: truncated output (original token count: 2224)\nTotal output lines: 2000\n\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10…2214 tokens truncated…1997\n1998\n1999\n2000\n"), "{out}");
+        assert_eq!(r.num("original_token_count"), Some(2224.0));
+        assert_eq!(out(&r), "Warning: truncated output (original token count: 2224)\nTotal output lines: 2000\n\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10…2214 tokens truncated…1997\n1998\n1999\n2000\n");
+        // without max_output_tokens the raw text comes back
+        let r = ok(ex.exec_command(&j(r#"{"cmd":"seq 1 2000","login":false}"#), &tmp(), &no_abort()));
+        assert_eq!(out(&r).len(), 8893);
 
         // Pure-function checks.
         assert_eq!(truncate_text("abcdefghij", TruncationPolicy::Tokens(1)), "ab…2 tokens truncated…ij");
@@ -1811,17 +1791,14 @@ mod tests {
     #[test]
     fn tty_session_echo_and_eof() {
         let ex = Exec::new();
-        let (out, err) = ex.exec_command(&j(r#"{"cmd":"[ -t 0 ] && echo isatty; cat","login":false,"tty":true,"yield_time_ms":500}"#), &tmp(), &no_abort());
-        assert!(!err, "{out}");
-        assert!(out.contains("isatty"), "{out}");
-        let id = session_id(&out);
-        let (out, err) = ex.write_stdin(&j(&format!(r#"{{"session_id":{id},"chars":"hello\n","yield_time_ms":500}}"#)), &no_abort());
-        assert!(!err, "{out}");
-        assert!(out.contains("hello"), "{out}");
-        assert!(out.contains(&format!("Process running with session ID {id}")), "{out}");
-        let (out, err) = ex.write_stdin(&j(&format!(r#"{{"session_id":{id},"chars":"\u0004","yield_time_ms":2000}}"#)), &no_abort());
-        assert!(!err, "{out}");
-        assert!(out.contains("Process exited with code 0\n"), "{out}");
+        let r = ok(ex.exec_command(&j(r#"{"cmd":"[ -t 0 ] && echo isatty; cat","login":false,"tty":true,"yield_time_ms":500}"#), &tmp(), &no_abort()));
+        assert!(out(&r).contains("isatty"), "{}", out(&r));
+        let id = session_id(&r);
+        let r = ok(ex.write_stdin(&j(&format!(r#"{{"session_id":{id},"chars":"hello\n","yield_time_ms":500}}"#)), &no_abort()));
+        assert!(out(&r).contains("hello"), "{}", out(&r));
+        assert_eq!(session_id(&r), id);
+        let r = ok(ex.write_stdin(&j(&format!(r#"{{"session_id":{id},"chars":"\u0004","yield_time_ms":2000}}"#)), &no_abort()));
+        assert_eq!(r.num("exit_code"), Some(0.0));
     }
 
     #[test]
@@ -1834,19 +1811,18 @@ mod tests {
             a2.store(true, Ordering::Relaxed);
         });
         let t = Instant::now();
-        let (out, err) = ex.exec_command(&j(r#"{"cmd":"sleep 20","login":false,"yield_time_ms":20000}"#), &tmp(), &abort);
+        let e = ex.exec_command(&j(r#"{"cmd":"sleep 20","login":false,"yield_time_ms":20000}"#), &tmp(), &abort).unwrap_err();
         h.join().unwrap();
-        assert!(err);
         assert!(t.elapsed() < Duration::from_secs(2));
-        assert!(out.starts_with("Wall time: ") && out.ends_with(" seconds\naborted by user"), "{out}");
+        assert!(e.starts_with("Wall time: ") && e.ends_with(" seconds\naborted by user"), "{e}");
         assert_eq!(ex.session_count(), 0);
     }
 
     #[test]
     fn close_kills_sessions() {
         let ex = Exec::new();
-        let (out, _) = ex.exec_command(&j(r#"{"cmd":"sleep 30","login":false,"yield_time_ms":250}"#), &tmp(), &no_abort());
-        let id = session_id(&out);
+        let r = ok(ex.exec_command(&j(r#"{"cmd":"sleep 30","login":false,"yield_time_ms":250}"#), &tmp(), &no_abort()));
+        let id = session_id(&r);
         let pid_proc = Arc::clone(&ex.lock().processes.get(&id).unwrap().proc);
         ex.close();
         assert_eq!(ex.session_count(), 0);
