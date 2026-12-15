@@ -2,14 +2,15 @@
 """Computer use end to end: each harness binary built with the `cua` feature, on a scripted mock LLM,
 with Cua Driver (the mock in crates/mh-cua/tests/mock-cua-driver by default, or a real one).
 
-  cargo build -p minimal-harness-dsh -p minimal-harness-gemini -p minimal-harness-agy --features \\
-      minimal-harness-dsh/cua,minimal-harness-gemini/cua,minimal-harness-agy/cua
-  scripts/cua-demo.py [--driver auto|PATH] [--bin-dir target/debug] [--tool get_screen_size] [dsh gemini agy]
+  cargo build -p minimal-harness-dsh -p minimal-harness-gemini -p minimal-harness-agy -p minimal-harness-codex \\
+      --features minimal-harness-dsh/cua,minimal-harness-gemini/cua,minimal-harness-agy/cua,minimal-harness-codex/cua
+  scripts/cua-demo.py [--driver auto|PATH] [--bin-dir target/debug] [--tool get_screen_size] [dsh gemini agy codex]
 
 Per harness: `exec --cua-driver <driver>` on a mock whose first reply calls the driver's tool (dsh:
-mcp__cua-driver-mcp__<tool>, gemini: mcp_cua-driver-mcp_<tool>, agy: call_mcp_tool) and whose second
-reply ends the turn. Checks: the first request declares the driver's tools (agy: lists the server in
-its system prompt), the driver got the call (mock: its call log), the second request carries the
+mcp__cua-driver-mcp__<tool>, gemini: mcp_cua-driver-mcp_<tool>, agy: call_mcp_tool, codex: an `exec`
+cell awaiting tools.mcp__cua_driver_mcp__<tool>) and whose second reply ends the turn. Checks: the first
+request declares the driver's tools (agy: lists the server in its system prompt; codex: the deferred
+`mcp__cua_driver_mcp` namespace in its `<tools>` fragment), the driver got the call (mock: its call log), the second request carries the
 tool's result. Exit status 0 when every check passed.
 """
 import argparse, json, os, socket, subprocess, sys, tempfile, threading
@@ -21,7 +22,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--driver", default=MOCK)
 ap.add_argument("--bin-dir", default=os.path.join(here, "target/debug"))
 ap.add_argument("--tool", default="get_screen_size", help="a read-only driver tool taking no arguments")
-ap.add_argument("harness", nargs="*", default=["dsh", "gemini", "agy"])
+ap.add_argument("harness", nargs="*", default=["dsh", "gemini", "agy", "codex"])
 a = ap.parse_args()
 SERVER = "cua-driver-mcp"
 fails = []
@@ -81,6 +82,17 @@ def sse_gemini(parts):
     return b"data: " + json.dumps(c).encode() + b"\r\n\r\n"
 
 
+def sse_responses(items):
+    evs = [{"type": "response.created", "response": {"id": "resp_1", "status": "in_progress", "output": []}}]
+    for k, it in enumerate(items):
+        it = dict(it, status="completed")
+        evs.append({"type": "response.output_item.added", "output_index": k, "item": it})
+        evs.append({"type": "response.output_item.done", "output_index": k, "item": it})
+    usage = {"input_tokens": 10, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 5, "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 15}
+    evs.append({"type": "response.completed", "response": {"id": "resp_1", "status": "completed", "output": items, "usage": usage}})
+    return b"".join(("event: %s\ndata: %s\n\n" % (e["type"], json.dumps(e))).encode() for e in evs)
+
+
 def serve(replies):
     h = type("H", (Mock,), {"replies": replies, "bodies": []})
     s = socket.socket()
@@ -109,6 +121,12 @@ def run(harness):
         name = "mcp_%s_%s" % (SERVER, a.tool)
         srv, h, url = serve([sse_gemini([{"functionCall": {"name": name, "args": {}}}]), sse_gemini([{"text": "done"}])])
         cmd = [binp] + common + ["--base-url", url, "--gemini-home", os.path.join(tmp, ".gemini")]
+    elif harness == "codex":
+        name = "mcp__%s__%s" % (SERVER.replace("-", "_"), a.tool)
+        js = "const r = await tools.%s({});\ntext(JSON.stringify(r));\n" % name
+        msg = {"type": "message", "role": "assistant", "id": "msg_2", "content": [{"type": "output_text", "text": "done", "annotations": []}]}
+        srv, h, url = serve([sse_responses([{"type": "custom_tool_call", "id": "ctc_1", "call_id": "call_1", "name": "exec", "input": js}]), sse_responses([msg])])
+        cmd = [binp] + common + ["--base-url", url + "/v1", "--codex-home", os.path.join(tmp, "codex")]
     else:
         name = "call_mcp_tool"
         args = {"ServerName": SERVER, "ToolName": a.tool, "Arguments": "{}"}
@@ -132,12 +150,22 @@ def run(harness):
     elif harness == "gemini":
         names = [d["name"] for t in b[0].get("tools", []) for d in t.get("functionDeclarations", [])]
         cua = [n for n in names if n.startswith("mcp_%s_" % SERVER)]
+    elif harness == "codex":
+        # MCP tools are deferred: not in the `additional_tools` item (exec, wait, ...), a `<tools>`
+        # namespace line in the permissions developer message, reached from `exec` (ALL_TOOLS lists
+        # their declarations).
+        names = [t["name"] for it in b[0].get("input", []) if it.get("type") == "additional_tools" for ns in it.get("tools", []) for t in ns.get("tools", [])]
+        frag = [c["text"] for it in b[0].get("input", []) if it.get("role") == "developer" for c in it.get("content", []) if c.get("text", "").startswith("<tools>")]
+        ns = name.rsplit("__", 1)[0]
+        check(any(("- " + ns) in f for f in frag), "the <tools> fragment lists the deferred namespace %s" % ns)
+        check("exec" in names, "tool list has exec (%s); the driver's tools are reached from it" % ", ".join(n or "?" for n in names))
     else:
         names = [d["name"] for t in b[0].get("tools", []) for d in t.get("functionDeclarations", [])]
         sysp = json.dumps(b[0].get("systemInstruction", {}))
         cua = [n for n in names if n == "call_mcp_tool"]
         check("# %s" % SERVER in sysp and a.tool in sysp, "system prompt lists server %s with %s" % (SERVER, a.tool))
-    check(name in names, "tool list has %s (%d driver tools of %d: %s ...)" % (name, len(cua), len(names), ", ".join(cua[:4])))
+    if harness != "codex":
+        check(name in names, "tool list has %s (%d driver tools of %d: %s ...)" % (name, len(cua), len(names), ", ".join(cua[:4])))
     if a.driver == MOCK:
         calls = [json.loads(l) for l in open(log)] if os.path.exists(log) else []
         check([c.get("name") for c in calls] == [a.tool], "the driver got the call: %s" % calls)
