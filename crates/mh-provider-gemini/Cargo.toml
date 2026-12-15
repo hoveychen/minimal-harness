@@ -1,0 +1,9 @@
+[package]
+name = "mh-provider-gemini"
+description = "minimal-harness Gemini provider: generateContent/streamGenerateContent (SSE) with an AI Studio API key"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mh-core = { path = "../mh-core" }

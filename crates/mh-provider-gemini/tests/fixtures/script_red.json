@@ -1,0 +1,14 @@
+{"stream": [
+ [
+  {"candidates":[{"content":{"role":"model","parts":[{"text":"**Reading**\n\nI need the file first.","thought":true}]},"index":0}],"modelVersion":"gemini-4-neon","responseId":"r1"},
+  {"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"read_file","args":{"file_path":"hello.txt"}},"thoughtSignature":"c2lnLUE="}]},"finishReason":"STOP","index":0}],"usageMetadata":{"promptTokenCount":5000,"candidatesTokenCount":20,"totalTokenCount":5050,"thoughtsTokenCount":30,"cachedContentTokenCount":4000},"modelVersion":"gemini-4-neon","responseId":"r1"}
+ ],
+ [
+  {"candidates":[{"content":{"role":"model","parts":[{"text":"Now I will edit it."}]},"index":0}]},
+  {"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"replace","args":{"file_path":"hello.txt","instruction":"Change world to gemini.","old_string":"hello world","new_string":"hello gemini"}},"thoughtSignature":"c2lnLUI="}]},"finishReason":"STOP","index":0}],"usageMetadata":{"promptTokenCount":5100,"candidatesTokenCount":40,"totalTokenCount":5140}}
+ ],
+ [
+  {"candidates":[{"content":{"role":"model","parts":[{"text":"Done: replaced "}]},"index":0}]},
+  {"candidates":[{"content":{"role":"model","parts":[{"text":"`world` with `gemini`."}]},"finishReason":"STOP","index":0}],"usageMetadata":{"promptTokenCount":5200,"candidatesTokenCount":10,"totalTokenCount":5210}}
+ ]
+]}
