@@ -61,7 +61,11 @@ impl Agent {
         let env = prompt::Env::detect(&cfg.workdir, &cfg.gemini_home);
         let system = prompt::system_prompt(&env);
         let ctx = tools::Ctx::new(&cfg.workdir, &cfg.gemini_home, session);
-        Agent { cfg, llm, session: session.into(), system, tools: tools::declarations(), history: Vec::new(), totals: Usage::default(), last_prompt_tokens: 0, compress_failed: false, ctx }
+        let a = Agent { cfg, llm, session: session.into(), system, tools: tools::declarations(), history: Vec::new(), totals: Usage::default(), last_prompt_tokens: 0, compress_failed: false, ctx };
+        // MCP tools (the host's servers: Cua Driver) follow the built-in ones (`sortTools`)
+        #[cfg(feature = "mcp")]
+        let a = crate::mcp::attach(a);
+        a
     }
 
     /// One user turn, run to completion. `emit` gets the internal events (`mh_core::event`).

@@ -25,6 +25,7 @@ Status: early work in progress.
 | `mh-provider` | providers; P1: DeepSeek official (Messages; `chat` feature for the OpenAI-compatible route) |
 | `mh-tools` | tool implementations shared by harnesses (files, search, shell, jobs, web, images) |
 | `mh-mcp` | MCP client (stdio, Streamable HTTP) |
+| `mh-cua` | computer use: Cua Driver (`cua-driver mcp`) as the host MCP server `cua-driver-mcp` (`cua` feature of the binaries, off by default); see [docs/cua.md](docs/cua.md) |
 | `mh-siwc` | ChatGPT plan provider via OpenAI's Sign in with ChatGPT (`chatgpt` feature, on by default in `minimal-harness-dsh`) |
 | `mh-harness-dsh` | the dsh-like harness (prompt, tool list, loop, compaction, subagents, plan, goals, skills) |
 | `minimal-harness-dsh` | binary: dsh-like harness + DeepSeek provider, headless |
@@ -83,8 +84,19 @@ minimal-harness-codex login && minimal-harness-codex exec --provider chatgpt --w
 The codex-like harness reads AGENTS.md from `$CODEX_HOME` (default `~/.codex`) and the project, as
 codex does, and nothing else there; it identifies itself as `minimal-harness-codex`, not as codex.
 
+Computer use (optional, outside the 1 MiB budget): build with `--features cua` (dsh, gemini, agy;
+not codex yet) and the harness finds an installed [Cua Driver](https://github.com/trycua/cua)
+(`--cua-driver auto|off|PATH`, env `MH_CUA_DRIVER`) and gives the model its tools, each harness in
+its upstream's MCP form. Details, permissions and the mock: [docs/cua.md](docs/cua.md).
+
+```sh
+cargo build --release -p minimal-harness-dsh --features cua
+DEEPSEEK_API_KEY=sk-... minimal-harness-dsh exec --cua-driver auto "Open Calculator and compute 12*34"
+```
+
 Checks: `scripts/size.sh` (1 MiB budget per binary except `minimal-harness-codex`, which embeds QuickJS, built with nightly `-Zbuild-std` and
-`panic=immediate-abort`; `MH_TOOLCHAIN=stable` for the plain build; `FEATURES=chatgpt` for the optional provider),
+`panic=immediate-abort`; `MH_TOOLCHAIN=stable` for the plain build; `FEATURES=chatgpt` for the optional provider, `FEATURES=cua` for computer use),
+`scripts/cua-demo.py` (computer use end to end on a mock LLM, mock or real Cua Driver),
 `scripts/stdio-mock.py` / `scripts/mcp-mock.py` (the `stdio` and `mcp` modes against dongle-agent's mock LLM),
 `scripts/compare-dongle.sh` (request bodies against dongle-agent on the same mock script),
 `scripts/compare-gemini.sh` (request bodies against captured gemini-cli requests on the same mock

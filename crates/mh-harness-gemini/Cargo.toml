@@ -10,3 +10,9 @@ mh-core = { path = "../mh-core" }
 mh-provider-gemini = { path = "../mh-provider-gemini" }
 mh-tools = { path = "../mh-tools" }
 regex-lite = { workspace = true }
+mh-mcp = { path = "../mh-mcp", optional = true }
+
+[features]
+# MCP tools as gemini-cli declares and runs them (the servers `mh_mcp::session` gives: in practice
+# the host's Cua Driver, see minimal-harness-gemini's `cua` feature). Off by default.
+mcp = ["dep:mh-mcp"]

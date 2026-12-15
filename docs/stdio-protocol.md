@@ -14,6 +14,11 @@ A harness binary has three headless modes:
 and give the defaults for every session the process opens. Diagnostics go to stderr; stdout carries
 protocol messages only.
 
+Computer use: a binary built with the `cua` feature takes `--cua-driver auto|off|PATH`; a host that
+manages its own Cua Driver copy (dongle-agent) passes its path. Every session the process opens then
+has the driver's tools (MCP server `cua-driver-mcp`); a driver that fails to start shows on stderr
+and leaves computer use off. See [cua.md](cua.md).
+
 ## Framing
 
 Newline-delimited JSON: one JSON-RPC 2.0 message per line, UTF-8, no embedded newlines. Blank lines

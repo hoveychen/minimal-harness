@@ -53,6 +53,9 @@ pub struct Ctx {
     /// The shell truncation threshold for the next call (the agent updates it per step).
     pub shell_threshold: Cell<usize>,
     pub ig: Ignore,
+    /// The session's MCP servers (feature `mcp`).
+    #[cfg(feature = "mcp")]
+    pub mcp: std::sync::Arc<mh_mcp::Servers>,
 }
 
 impl Ctx {
@@ -66,6 +69,8 @@ impl Ctx {
             loaded_md: RefCell::new(loaded),
             shell_threshold: Cell::new(SHELL_THRESHOLD),
             ig: Ignore::new(workdir),
+            #[cfg(feature = "mcp")]
+            mcp: mh_mcp::Servers::none(),
         }
     }
 }
@@ -100,6 +105,11 @@ pub fn run(ctx: &Ctx, defs: &[ToolDef], name: &str, raw_args: &str, call_id: &st
         "replace" => crate::edit::replace(ctx, &args),
         "write_file" => write_file(ctx, &args),
         "run_shell_command" => crate::shell::run_shell_command(ctx, &args, call_id, abort),
+        #[cfg(feature = "mcp")]
+        _ if crate::mcp::route(&ctx.mcp, name).is_some() => {
+            let (m, raw) = crate::mcp::route(&ctx.mcp, name).unwrap();
+            crate::mcp::call(m, raw, &args, abort)
+        }
         _ => Out::err(not_found(name, defs)),
     };
     if !out.is_error && out.text.len() > MAX_OUTPUT_BYTES {
