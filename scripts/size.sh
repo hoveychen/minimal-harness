@@ -4,6 +4,9 @@
 # reported, never failed.
 #   linux x86_64 (the reference target): cargo zigbuild --target x86_64-unknown-linux-gnu
 #   macOS arm64: cargo build --target aarch64-apple-darwin (only on a Mac)
+#   Windows x64: cargo zigbuild --target x86_64-pc-windows-gnu (zig's mingw-w64 + UCRT; the -msvc
+#                target cannot build QuickJS, which needs pthread.h/sys/time.h). The stable build
+#                needs `rustup target add x86_64-pc-windows-gnu`; nightly builds std from source.
 # Prints bytes per binary and target; exits 1 when any binary is over 1,048,576 bytes.
 #
 # MH_TOOLCHAIN picks the build (default nightly — the budgeted one):
@@ -22,6 +25,7 @@ BINS=(minimal-harness-dsh minimal-harness-gemini minimal-harness-agy minimal-har
 TC=${MH_TOOLCHAIN:-nightly}
 targets=(x86_64-unknown-linux-gnu)
 [ "$(uname -s)" = Darwin ] && targets+=(aarch64-apple-darwin)
+targets+=(x86_64-pc-windows-gnu)
 case "$TC" in
   nightly)
     export RUSTFLAGS="-Zunstable-options -Cpanic=immediate-abort"
@@ -40,12 +44,14 @@ for t in "${targets[@]}"; do
     for f in ${FEATURES:+${FEATURES//,/ }}; do
       grep -q "^$f *=" "crates/$b/Cargo.toml" && args+=(--features "$f")
     done
-    if [ "$t" = x86_64-unknown-linux-gnu ] && [ "$(uname -s)-$(uname -m)" != Linux-x86_64 ]; then
+    exe=
+    [ "$t" = x86_64-pc-windows-gnu ] && exe=.exe
+    if [ "$t" = x86_64-pc-windows-gnu ] || { [ "$t" = x86_64-unknown-linux-gnu ] && [ "$(uname -s)-$(uname -m)" != Linux-x86_64 ]; }; then
       cargo ${tc[@]+"${tc[@]}"} zigbuild -q --release --target "$t" "${args[@]}" ${extra[@]+"${extra[@]}"}
     else
       cargo ${tc[@]+"${tc[@]}"} build -q --release --target "$t" "${args[@]}" ${extra[@]+"${extra[@]}"}
     fi
-    f=$out/$t/release/$b
+    f=$out/$t/release/$b$exe
     n=$(wc -c <"$f" | tr -d ' ')
     status=ok
     if [ "$b" = minimal-harness-codex ]; then status="no budget (QuickJS)"

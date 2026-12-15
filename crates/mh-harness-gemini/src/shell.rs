@@ -7,11 +7,15 @@
 
 use crate::tools::{self, b, check_access, n, s, Ctx, Out};
 use mh_core::json::Json;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
+#[cfg(unix)]
+use std::sync::atomic::Ordering;
 
+#[cfg(unix)]
 const INACTIVITY_MS: u64 = 300_000;
 
 /// `wrapUntrusted`
+#[cfg(unix)]
 fn wrap(text: &str, remote: bool) -> String {
     let open = if remote { "<untrusted_context source=\"shell_remote\">" } else { "<untrusted_context>" };
     format!("{}\n{}\n</untrusted_context>", open, text.replace("</untrusted_context>", "&lt;/untrusted_context&gt;"))
