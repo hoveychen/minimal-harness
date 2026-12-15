@@ -177,3 +177,53 @@ pub fn body(r: &Req, cfg: WireCfg) -> Json {
     let thinking = Json::obj().with("includeThoughts", true).with("thinkingLevel", thinking_level(r.effort));
     b.with("generationConfig", Json::obj().with("maxOutputTokens", max).with("thinkingConfig", thinking))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicBool;
+
+    fn hist() -> Vec<Msg> {
+        vec![
+            Msg::User(vec!["u".into()]),
+            Msg::Assistant(vec![Block::Reasoning { text: "thinking".into(), sig: None }, Block::Reasoning { text: String::new(), sig: Some("S1".into()) }, Block::ToolCall { id: "c1".into(), name: "read_file".into(), args: r#"{"Path":"/a"}"#.into() }, Block::ToolCall { id: "c2".into(), name: "read_file".into(), args: "{}".into() }]),
+            Msg::Tool { id: "c1".into(), content: "ok".into(), is_error: false, parts: vec![] },
+            Msg::Tool { id: "c2".into(), content: "bad".into(), is_error: true, parts: vec![] },
+            Msg::Assistant(vec![Block::Reasoning { text: String::new(), sig: Some("S2".into()) }, Block::Text("done".into())]),
+        ]
+    }
+
+    #[test]
+    fn history_forms() {
+        let c = contents(&hist(), WireCfg::default());
+        let s: Vec<String> = c.iter().map(|x| x.to_string()).collect();
+        assert_eq!(s[1], r#"{"role":"model","parts":[{"functionCall":{"id":"c1","name":"read_file","args":{"Path":"/a"}},"thoughtSignature":"S1"},{"functionCall":{"id":"c2","name":"read_file","args":{}}}]}"#);
+        assert_eq!(s[2], r#"{"role":"user","parts":[{"functionResponse":{"id":"c1","name":"read_file","response":{"output":"ok"}}},{"functionResponse":{"id":"c2","name":"read_file","response":{"error":"bad"}}}]}"#);
+        assert_eq!(s[3], r#"{"role":"model","parts":[{"text":"done","thoughtSignature":"S2"}]}"#);
+        let m = contents(&hist(), WireCfg { fr_model: true });
+        assert_eq!(m.len(), 5);
+        assert_eq!(m[2].str("role"), Some("model"));
+        assert_eq!(m[3].str("role"), Some("model"));
+    }
+
+    #[test]
+    fn body_shape() {
+        let abort = AtomicBool::new(false);
+        let h = hist();
+        let tools = vec![ToolDefLite::def("read_file")];
+        let mut r = Req { system: "sys", messages: &h, tools: &tools, max_tokens: 0, effort: "low", session: "s", purpose: Purpose::Step, abort: &abort };
+        let b = body(&r, WireCfg::default());
+        assert_eq!(b.get("systemInstruction").unwrap().to_string(), r#"{"role":"user","parts":[{"text":"sys"}]}"#);
+        assert_eq!(b.get("tools").unwrap().to_string(), r#"[{"functionDeclarations":[{"name":"read_file","description":"d","parameters":{"type":"OBJECT"}}]}]"#);
+        assert_eq!(b.get("generationConfig").unwrap().to_string(), r#"{"maxOutputTokens":262144,"thinkingConfig":{"includeThoughts":true,"thinkingLevel":"LOW"}}"#);
+        r.purpose = Purpose::Compaction;
+        assert_eq!(body(&r, WireCfg::default()).get("generationConfig").unwrap().num("maxOutputTokens"), Some(32768.0));
+    }
+
+    struct ToolDefLite;
+    impl ToolDefLite {
+        fn def(n: &str) -> mh_core::msg::ToolDef {
+            mh_core::msg::ToolDef { name: n.into(), description: "d".into(), schema: Json::obj().with("type", "OBJECT") }
+        }
+    }
+}

@@ -250,3 +250,73 @@ impl Session for AgySession {
         Ok(self.hub.answer(id, answers))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mh_core::msg::{Block, Msg, Reply, Stop};
+    use mh_core::provider::{Ev, Provider, Req};
+    use std::time::{Duration, Instant};
+
+    /// Answers by the last message, so concurrent agents get the right reply.
+    struct ByLast;
+    impl Provider for ByLast {
+        fn model(&self) -> &str {
+            "gemini-4-neon"
+        }
+        fn stream(&self, r: &Req, _on: &mut dyn FnMut(Ev)) -> Result<Reply, String> {
+            let last = match r.messages.last() {
+                Some(Msg::User(t)) => t.join(""),
+                Some(Msg::Tool { content, .. }) => content.clone(),
+                _ => String::new(),
+            };
+            let call = |name: &str, args: &str| vec![Block::ToolCall { id: format!("c-{}", name), name: name.into(), args: args.into() }];
+            let b = if last.contains("<USER_REQUEST>\nstart") {
+                call("ask_question", r#"{"questions":[{"question":"Which?","options":["a","b"]}]}"#)
+            } else if last.contains("The user answered:\n1. Which?\n   Answer: b") {
+                call("invoke_subagent", r#"{"TypeName":"self","Role":"Helper","Prompt":"subtask"}"#)
+            } else if last.contains("<USER_REQUEST>\nsubtask") {
+                vec![Block::Text("sub report".into())]
+            } else if last.contains("Created the following 1 subagents") {
+                vec![Block::Text("waiting".into())]
+            } else if last.contains("content=sub report") {
+                vec![Block::Text("all done".into())]
+            } else {
+                vec![Block::Text(format!("unexpected: {}", last))]
+            };
+            Ok(Reply { blocks: b, stop: Stop::End, usage: Default::default() })
+        }
+    }
+
+    #[test]
+    fn question_subagent_and_wake() {
+        let dir = std::env::temp_dir().join(format!("mh-agy-s-{:x}", mh_core::util::rand64()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let cfg = Cfg::new(Arc::new(ByLast), dir.clone(), dir.join("app"));
+        let evs: Arc<Mutex<Vec<Json>>> = Default::default();
+        let e2 = evs.clone();
+        let s = start(cfg, Start { interactive: true, ..Default::default() }, Arc::new(move |j| e2.lock().unwrap().push(j))).unwrap();
+        s.start_turn("start", &[], None).unwrap();
+        let wait = |f: &dyn Fn(&Json) -> bool| {
+            let end = Instant::now() + Duration::from_secs(10);
+            loop {
+                if let Some(j) = evs.lock().unwrap().iter().find(|j| f(j)) {
+                    return j.clone();
+                }
+                assert!(Instant::now() < end, "timed out; events: {:?}", evs.lock().unwrap().iter().map(|j| j.to_string()).collect::<Vec<_>>());
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        let q = wait(&|j| j.str("type") == Some("question"));
+        assert_eq!(q.get("questions").unwrap().to_string(), r#"[{"question":"Which?","options":["a","b"]}]"#);
+        assert_eq!(s.answer("nope", &Json::Arr(vec![])), Ok(false));
+        assert_eq!(s.answer(q.str("id").unwrap(), &Json::Arr(vec![Json::Arr(vec!["b".into()])])), Ok(true));
+        wait(&|j| j.str("type") == Some("subagent.started"));
+        wait(&|j| j.str("type") == Some("turn.completed") && j.get("settled").and_then(|b| b.as_bool()) == Some(true));
+        let h = s.history().unwrap();
+        let h = h.get("history").unwrap().to_string();
+        assert!(h.contains("content=sub report") && h.ends_with(r#"{"type":"text","text":"all done"}]}]"#), "{}", h);
+        s.close();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
