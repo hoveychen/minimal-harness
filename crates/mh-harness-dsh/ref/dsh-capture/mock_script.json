@@ -1,0 +1,4 @@
+[{"tool_calls":[{"name":"read","arguments":{"file_path":"notes.txt"}}]},
+ {"tool_calls":[{"name":"bash","arguments":{"description":"Count lines","command":"wc -l notes.txt"}}]},
+ {"tool_calls":[{"name":"edit","arguments":{"file_path":"notes.txt","old_string":"line two","new_string":"line 2"}}]},
+ {"text":"All done."}]

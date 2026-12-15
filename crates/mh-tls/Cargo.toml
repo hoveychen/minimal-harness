@@ -1,0 +1,8 @@
+[package]
+name = "mh-tls"
+description = "TLS client streams on the operating system's TLS stack (no Rust TLS crates)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

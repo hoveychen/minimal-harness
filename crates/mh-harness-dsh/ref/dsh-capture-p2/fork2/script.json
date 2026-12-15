@@ -1,0 +1,15 @@
+{"conversations":[
+ {"match":"TURN-ONE","turns":[
+   {"tool_calls":[{"name":"read","arguments":{"file_path":"a.txt"}}]},
+   {"text":"a.txt has alpha and beta."}
+ ]},
+ {"match":"TURN-TWO","turns":[
+   {"tool_calls":[{"name":"subagent_fork","arguments":{"description":"Second opinion","prompt":"FORK-2: double-check the line count."}}]},
+   {"text":"Waiting for the fork."},
+   {"text":"Fork agrees."},
+   {"text":"final."}
+ ]},
+ {"match":"FORK-2","turns":[
+   {"text":"Confirmed: two lines."}
+ ]}
+]}

@@ -1,0 +1,6 @@
+{"conversations":[
+ {"match":"SKILL-TASK","turns":[
+   {"tool_calls":[{"name":"skill","arguments":{"name":"greet"}},{"name":"skill","arguments":{"name":"nope"}}]},
+   {"text":"Hello, Ada!\n-- sent by the greet skill"}
+ ]}
+]}

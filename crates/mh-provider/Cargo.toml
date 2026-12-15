@@ -1,0 +1,14 @@
+[package]
+name = "mh-provider"
+description = "minimal-harness providers: endpoints, authentication and wire protocols"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = ["chat"]
+# DeepSeek's OpenAI-compatible chat route (POST {base}/chat/completions) besides the Messages route
+chat = []
+
+[dependencies]
+mh-core = { path = "../mh-core" }

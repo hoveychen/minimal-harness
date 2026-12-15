@@ -1,0 +1,13 @@
+[package]
+name = "mh-tools"
+description = "minimal-harness tool implementations (files, search, shell, background jobs, web, images)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mh-core = { path = "../mh-core" }
+regex-lite = { workspace = true }
+
+[dev-dependencies]
+mh-provider = { path = "../mh-provider" }

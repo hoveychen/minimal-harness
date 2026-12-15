@@ -1,0 +1,23 @@
+[package]
+name = "minimal-harness-dsh"
+description = "minimal-harness with the dsh-like harness: headless exec (JSONL on stdout)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "minimal-harness-dsh"
+path = "src/main.rs"
+
+[features]
+default = ["tls"]
+# https:// endpoints without a forward proxy, on the operating system's TLS stack
+tls = ["mh-core/tls"]
+# DeepSeek's OpenAI-compatible chat route (--protocol chat)
+chat = ["mh-provider/chat"]
+
+[dependencies]
+mh-core = { path = "../mh-core" }
+mh-provider = { path = "../mh-provider", default-features = false }
+mh-tools = { path = "../mh-tools" }
+mh-harness-dsh = { path = "../mh-harness-dsh" }

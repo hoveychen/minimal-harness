@@ -1,0 +1,9 @@
+{"conversations":[{"match":"*","turns":[
+ {"text":"Hi, ready."},
+ {"tool_calls":[{"name":"read","arguments":{"file_path":"a.txt"}}]},
+ {"tool_calls":[{"name":"exit_plan_mode","arguments":{"plan":"# Plan A\n\n1. Change alpha to beta."}}]},
+ {"tool_calls":[{"name":"exit_plan_mode","arguments":{"plan":"# Plan B\n\n1. Change alpha to gamma."}}]},
+ {"tool_calls":[{"name":"edit","arguments":{"file_path":"a.txt","old_string":"alpha","new_string":"gamma"}}]},
+ {"text":"Done: a.txt now says gamma."},
+ {"text":"Second turn after plan."}
+]}]}
