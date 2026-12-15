@@ -171,10 +171,17 @@ impl Agent {
     }
 
     fn run(&mut self, abort: &AtomicBool, on: &mut dyn FnMut(Json)) -> Result<(), String> {
+        // Messages are their own user contents only at the start of a turn; once it runs they
+        // ride on the next tool response (agy: a task's cancel message from manage_task kill
+        // went out with the following run_command's response, not between the steps), and
+        // what is left when the turn ends opens the next one.
+        let mut start = true;
         loop {
-            for m in self.inbox.take() {
-                self.history.push(Msg::User(vec![m]));
-                self.steps += 1;
+            if std::mem::take(&mut start) {
+                for m in self.inbox.take() {
+                    self.history.push(Msg::User(vec![m]));
+                    self.steps += 1;
+                }
             }
             if abort.load(Ordering::Relaxed) {
                 return Err(ABORTED.into());

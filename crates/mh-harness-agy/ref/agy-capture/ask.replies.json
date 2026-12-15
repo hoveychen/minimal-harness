@@ -1,0 +1,163 @@
+{
+ "stream": [
+  [
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "thought": true,
+         "text": "Target configuration requires presenting specific choices via the querying utility. Parameter structuring must feature the preferred option prefixed accordingly, directing the interaction flow toward the designated color selections.\n\n"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 9849,
+     "totalTokenCount": 10002,
+     "thoughtsTokenCount": 153
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "b0Uha5KGEq2CkdUPhIbSqAc"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "thoughtSignature": "EusGCugGAVjVB3s5tN8L6+y6EjvVTP9gBc11lC7ArogeBq4dKnUZBx++Lp9WinK5QieW1Nc3M5Ogd4YERKzfBIMiSzyq1weiyV11GZ1zn4liUoHqEeI7IubZX7668OVhbvxaeT8mH0bBu5ULp8wfKGUoARYa7y2LuPUTm3ICeNkf/5VJg+5/QXCPuTP+7eo9nnjn/SMcJVzjAgEbStx7ie9jCBR7zdjrEkDXZuRVzLCMYg62zUqzBxImwPImkB9gTHCHX5v+turHFmplJzrVhagUd+FBx9dF52neGrBNyW48YfjNo7nSbUnFszR6GnOzaee04qNIP2SQaQGbw6fd2fRTTvk/FfSmG30bJJNyhpoC8+JU17moFzEL0wQCZoIHQwRSqWwK+U7Pn7/GCSGMkwu+8ViSiZUny/6nxMAunqpU9k4FE5bqmHWS7bJXyeFbkq9XdYybXk4CRK3V+89J/ygyG4zfIQSGSWlFSwXuuyf2kst06bRcs1otteswYY4DUDklW7MQFYIiTfBRBeacVfiZBNTHSBJT+wcgDAu3wPETwVC+bbBpOjQxS9OAYcyXEcidB68qsY7xdcmiGPV9QQAmKwCih+egiUTzukkam/qjomyYbqPnys/tRlhMQpwwXQ1bv5I5cKYTOEmN/VHYbPROPEpOTJ167OQaHHeoTwt5LtZ9jFWGYpYaK/CWh95WbrIpBAWjUn/XtecB9bAv+6SXntCCf6HF2kJo3iPE4qZGJFC3A3mOWChCNTkLTwzvw4NoPA+uN+BMqQOiD0ABRvQVjqLZb09jw1eBXW43iVdapUnChFZ6IlyAb6iovGOWdDwd5PMFbqKjbvmy9OYpd+oh9KEJl6/cX647Or6I6cZLNTA4BCJqvdTIRytj9krymVXGvWYeSz2iFns/95fSRUSmiZ8D/iRRwWoQh5H6MfFBvEe86hNNI3auVo9Tb54p+MVqlRJ2oua444oJan7bjj/KHM2tFaQmjaCUJxKLp+ezETHqQEJa1bpGOSIzV8anE4O2N/7kcCQsSt0LJfiS2HI78Q49OQE0k+vdLFB1AMQ4SrUjfLST7G5r5m7g9CwKqT2BmntF+n1cPT9T6pXkyrSuBwmb1Wp93+KaKbtNf3DCG9ylLeRjm9GMy5efcA/hG+cyn6MbMYOoSf6MJ20=",
+         "functionCall": {
+          "name": "ask_question",
+          "args": {
+           "questions": [
+            {
+             "options": [
+              "red",
+              "blue"
+             ],
+             "question": "Which color do you prefer?",
+             "is_multi_select": false
+            }
+           ]
+          },
+          "id": "call_15753014690462268372"
+         }
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 9849,
+     "candidatesTokenCount": 45,
+     "totalTokenCount": 10047,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 45
+      }
+     ],
+     "thoughtsTokenCount": 153
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "b0Uha5KGEq2CkdUPhIbSqAc"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": ""
+        }
+       ]
+      },
+      "finishReason": "STOP"
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 9849,
+     "candidatesTokenCount": 45,
+     "totalTokenCount": 10047,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 45
+      }
+     ],
+     "thoughtsTokenCount": 153
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "b0Uha5KGEq2CkdUPhIbSqAc"
+   }
+  ],
+  [
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": "no answer"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 10131,
+     "candidatesTokenCount": 3,
+     "totalTokenCount": 10165,
+     "cachedContentTokenCount": 7625,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 3
+      }
+     ],
+     "thoughtsTokenCount": 31
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "dEUha-7YAtWCxN8P3KqMgA0"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "thoughtSignature": "EsYCCsMCAVjVB3vMyw1GcA9w5pKzevXqyVecY44gwohmE+ir+/Jd5d5M7Zvl4MpQ2GzV+HYbe8LX+jMhinaZRtaz5/WeNOaw5YYRzddYfXhNyb3+ZM3eCQUIvXsPLpQKclQ/sJgQvLlVx7Mo4W12mukZQO2qpuUYjyw/1jxThsLwkDh6BkcC5u7ARGItWi2MPU+EdejS7q0cFKs848TuD1dA0mAqcm4JvyRwVAdgtDUZgg2RC5hYrYLaD4sN749xjEGWR1zr+rMiRrHDaUCOckBjrQAWtCuTdU24/1vmSq1GAd1Q6renzvRCtnCXH0QpdJHYeMxX3T/tnD1AWJZcmRjybZcc6rOAoB4zl8YYko9pIa+D5Nreu304dofH6wfsus2h8851LQ7qKGrdW5ZYIsxJhwacWBDImUetITqNYD6DCR+iOmQYoS4=",
+         "text": ""
+        }
+       ]
+      },
+      "finishReason": "STOP"
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 10131,
+     "candidatesTokenCount": 3,
+     "totalTokenCount": 10165,
+     "cachedContentTokenCount": 7625,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 3
+      }
+     ],
+     "thoughtsTokenCount": 31
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "dEUha-7YAtWCxN8P3KqMgA0"
+   }
+  ]
+ ]
+}

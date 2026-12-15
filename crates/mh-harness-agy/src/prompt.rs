@@ -190,12 +190,13 @@ pub fn system_message(sender: &str, priority: &str, content: &str, utc: &str) ->
     format!("The following is a <SYSTEM_MESSAGE> not actually sent by the user. It is provided by the system as important information to pay attention to.\n\n<SYSTEM_MESSAGE>\n[Message] timestamp={} sender={} priority={} content={}\n</SYSTEM_MESSAGE>", utc, sender, priority, content)
 }
 
-fn section<'a>(s: &'a str, tag: &str) -> &'a str {
+/// `<tag>...</tag>` with its newline (the root prompt's last section, `user_information`, has none).
+fn section(s: &str, tag: &str) -> String {
     let open = format!("<{}>", tag);
-    let close = format!("</{}>\n", tag);
+    let close = format!("</{}>", tag);
     match (s.find(&open), s.find(&close)) {
-        (Some(a), Some(b)) if b > a => &s[a..b + close.len()],
-        _ => "",
+        (Some(a), Some(b)) if b > a => format!("{}\n", &s[a..b + close.len()]),
+        _ => String::new(),
     }
 }
 
@@ -209,7 +210,7 @@ pub fn subagent_system(root: &str, kind: Option<&str>, parent: &str) -> String {
         Some(sp) => {
             let mut s = format!("<Agent System Instructions>\n{}\n</Agent System Instructions>\n", sp);
             for t in ["user_information", "messaging", "artifacts", "guidelines", "communication_style"] {
-                s.push_str(section(root, t));
+                s.push_str(&section(root, t));
             }
             s + &reminder
         }
@@ -402,7 +403,7 @@ mod tests {
         assert_eq!(go_duration(65), "1m5s");
         assert_eq!(utc_proto(1797342586247007), "2026-12-15T13:49:46.247007Z");
         assert_eq!(utc_proto(1797342586000000), "2026-12-15T13:49:46Z");
-        let root = "<identity>\ni\n</identity>\n<artifacts>\nA\n</artifacts>\n<messaging>\nM\n</messaging>\n<user_information>\nU\n</user_information>\n";
+        let root = "<identity>\ni\n</identity>\n<artifacts>\nA\n</artifacts>\n<messaging>\nM\n</messaging>\n<user_information>\nU\n</user_information>"; // the real prompt ends without a newline
         let s = subagent_system(root, Some("SP"), "P");
         assert!(s.starts_with("<Agent System Instructions>\nSP\n</Agent System Instructions>\n<user_information>\nU\n</user_information>\n<messaging>\nM\n</messaging>\n<artifacts>\nA\n</artifacts>\n<subagent_reminder>\nYou are running as a subagent, invoked by a caller agent (name: \"parent\", id: \"P\")."));
         assert!(s.ends_with("read them directly.\n</subagent_reminder>"));

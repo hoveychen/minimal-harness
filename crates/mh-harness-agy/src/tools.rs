@@ -161,8 +161,12 @@ pub fn write_file(env: &Env, a: &Json) -> Result<String, String> {
     }
     if append && exists {
         use std::io::Write;
+        // agy: `NEW` then Append `MORE` left `NEW\nMORE` (a new file gets no trailing newline);
+        // a separator only when the file does not end with one is inferred
+        let old = std::fs::read(&p).map_err(|e| e.to_string())?;
+        let sep = if old.is_empty() || old.ends_with(b"\n") { "" } else { "\n" };
         let mut f = std::fs::OpenOptions::new().append(true).open(&p).map_err(|e| e.to_string())?;
-        f.write_all(content.as_bytes()).map_err(|e| e.to_string())?;
+        f.write_all(format!("{}{}", sep, content).as_bytes()).map_err(|e| e.to_string())?;
         return Ok("Created file.".into());
     }
     std::fs::write(&p, content).map_err(|e| e.to_string())?;

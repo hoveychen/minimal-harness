@@ -204,35 +204,7 @@
        "role": "model",
        "parts": [
         {
-         "text": "1/-1 lines`).\n     - Reported completion to the user with a clickable link to `/tmp/mh-agy"
-        }
-       ]
-      }
-     }
-    ],
-    "usageMetadata": {
-     "promptTokenCount": 11255,
-     "candidatesTokenCount": 207,
-     "totalTokenCount": 11485,
-     "candidatesTokensDetails": [
-      {
-       "modality": "TEXT",
-       "tokenCount": 207
-      }
-     ],
-     "thoughtsTokenCount": 23
-    },
-    "modelVersion": "gemini-4-neon",
-    "responseId": "qwoha83lKqaA0PEPx4iL8As"
-   },
-   {
-    "candidates": [
-     {
-      "content": {
-       "role": "model",
-       "parts": [
-        {
-         "text": "-cap/ws/hello.txt`.\n   - **Artifacts / Plans / Skills**: None created or read.\n   - **In"
+         "text": "1/-1 lines`).\n     - Reported completion to the user with a clickable link to `<WS>/hello.txt`.\n   - **Artifacts / Plans / Skills**: None created or read.\n   - **In"
         }
        ]
       }
@@ -316,35 +288,7 @@
        "role": "model",
        "parts": [
         {
-         "text": "Errors & Fixes**\n   - None encountered.\n\n5. **Active Context**\n   - Workspace: `/tmp/mh-agy-"
-        }
-       ]
-      }
-     }
-    ],
-    "usageMetadata": {
-     "promptTokenCount": 11255,
-     "candidatesTokenCount": 316,
-     "totalTokenCount": 11594,
-     "candidatesTokensDetails": [
-      {
-       "modality": "TEXT",
-       "tokenCount": 316
-      }
-     ],
-     "thoughtsTokenCount": 23
-    },
-    "modelVersion": "gemini-4-neon",
-    "responseId": "qwoha83lKqaA0PEPx4iL8As"
-   },
-   {
-    "candidates": [
-     {
-      "content": {
-       "role": "model",
-       "parts": [
-        {
-         "text": "cap/ws` (macOS).\n   - No active subagents, background tasks, or external sessions (a system notice indicated any"
+         "text": "Errors & Fixes**\n   - None encountered.\n\n5. **Active Context**\n   - Workspace: `<WS>` (macOS).\n   - No active subagents, background tasks, or external sessions (a system notice indicated any"
         }
        ]
       }
