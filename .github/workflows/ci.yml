@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [main, ci-check]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: toolchain (MSVC host + x86_64-pc-windows-gnu target)
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add x86_64-pc-windows-gnu
+          rustc -vV
+      - name: MinGW-w64 gcc (MSYS2 UCRT64)
+        run: |
+          C:/msys64/usr/bin/pacman.exe -S --noconfirm --needed mingw-w64-ucrt-x86_64-gcc
+          echo "C:\\msys64\\ucrt64\\bin" >> "$GITHUB_PATH"
+      - uses: Swatinem/rust-cache@v2
+
+      # SChannel backend (crates/mh-tls/src/windows.rs): good certificate must
+      # connect, bad ones must be rejected. Checked on both Windows targets.
+      - name: SChannel positive/negative cases
+        run: |
+          set -u
+          gcc --version | head -1
+          fail=0
+          for t in x86_64-pc-windows-msvc x86_64-pc-windows-gnu; do
+            cargo build -q -p mh-tls --example get --target "$t"
+            get="target/$t/debug/examples/get.exe"
+            echo "=== $t"
+            for h in expired.badssl.com wrong.host.badssl.com untrusted-root.badssl.com; do
+              if out=$("$get" "$h" 2>&1); then
+                echo "::error::$t $h was ACCEPTED (expected rejection): $out"; fail=1
+              else
+                echo "OK rejected $h: $out"
+              fi
+            done
+            out=$("$get" www.google.com 2>&1) || true
+            echo "www.google.com: $out"
+            if ! printf '%s\n' "$out" | head -1 | grep -q '^HTTP/1\.[01] 200'; then
+              echo "::error::$t www.google.com did not return HTTP 200"; fail=1
+            fi
+          done
+          exit $fail
+
+      - name: build the four harness binaries (x86_64-pc-windows-gnu)
+        run: |
+          cargo build --release --target x86_64-pc-windows-gnu \
+            -p minimal-harness-dsh -p minimal-harness-gemini -p minimal-harness-agy -p minimal-harness-codex
+      - name: run --help
+        run: |
+          set -eo pipefail
+          for b in target/x86_64-pc-windows-gnu/release/*.exe; do
+            echo "=== $b ($(stat -c %s "$b") bytes)"
+            "$b" --help > help.txt
+            head -5 help.txt
+          done
+          ls target/x86_64-pc-windows-gnu/release/*.exe | wc -l | grep -qx 4
