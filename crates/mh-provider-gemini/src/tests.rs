@@ -141,7 +141,7 @@ fn stream_validation() {
     assert!(matches!(fin(&[thought, r#"{"candidates":[{"finishReason":"STOP"}]}"#]), Err(Fail::Retry(e)) if e.contains("THINKING_ONLY_RESPONSE")));
     assert!(matches!(fin(&[r#"{"candidates":[{"finishReason":"SAFETY"}]}"#]), Err(Fail::Retry(e)) if e.contains("SAFETY_BLOCKED")));
     assert!(matches!(fin(&[r#"{"candidates":[{"finishReason":"MALFORMED_FUNCTION_CALL"}]}"#]), Err(Fail::Retry(e)) if e.contains("MALFORMED")));
-    assert!(matches!(fin(&[r#"{"promptFeedback":{"blockReason":"PROHIBITED_CONTENT"}}"#]), Err(Fail::Fatal(e)) if e.contains("PROHIBITED_CONTENT")));
+    assert!(matches!(fin(&[r#"{"promptFeedback":{"blockReason":"PROHIBITED_CONTENT"}}"#]), Err(Fail::Retry(e)) if e.contains("NO_FINISH_REASON") && e.contains("PROHIBITED_CONTENT")));
     assert!(matches!(fin(&[r#"{"error":{"code":503,"message":"overloaded"}}"#]), Err(Fail::Retry(e)) if e.contains("overloaded")));
     let r = fin(&[text, r#"{"candidates":[{"content":{"role":"model","parts":[{"text":" there"}]},"finishReason":"MAX_TOKENS"}]}"#]).unwrap();
     assert_eq!(r.stop, Stop::MaxTokens);
@@ -270,4 +270,19 @@ fn translate_reads_a_real_sse_stream() {
     let abort = AtomicBool::new(false);
     let r = translate(&ok_stream()[..], &abort, &mut |_| {}).unwrap();
     assert_eq!(r.stop, Stop::End);
+}
+
+#[test]
+fn images_ride_inside_the_function_response() {
+    // Captured from gemini-cli (read_file on a PNG): the image is nested in functionResponse.parts.
+    let im = mh_core::msg::Image { media_type: "image/png".into(), data: "iVBO".into() };
+    let h = vec![
+        Msg::Assistant(vec![Block::ToolCall { id: "read_file_1_0".into(), name: "read_file".into(), args: r#"{"file_path":"img.png"}"#.into() }]),
+        Msg::Tool { id: "read_file_1_0".into(), content: "Binary content provided (1 item(s)).".into(), is_error: false, parts: vec![mh_core::msg::Part::Image(im)] },
+    ];
+    let c = wire::contents(&h);
+    assert_eq!(
+        c[1].to_string(),
+        r#"{"parts":[{"functionResponse":{"id":"read_file_1_0","name":"read_file","response":{"output":"Binary content provided (1 item(s))."},"parts":[{"inlineData":{"data":"iVBO","mimeType":"image/png"}}]}}],"role":"user"}"#
+    );
 }

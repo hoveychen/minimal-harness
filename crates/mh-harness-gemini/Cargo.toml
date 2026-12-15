@@ -5,14 +5,6 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
-[[bin]]
-name = "minimal-harness-gemini"
-path = "src/main.rs"
-
-[features]
-default = ["tls"]
-tls = ["mh-core/tls"]
-
 [dependencies]
 mh-core = { path = "../mh-core" }
 mh-provider-gemini = { path = "../mh-provider-gemini" }

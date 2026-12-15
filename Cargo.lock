@@ -75,6 +75,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "minimal-harness-gemini"
+version = "0.1.0"
+dependencies = [
+ "mh-core",
+ "mh-harness-gemini",
+ "mh-provider-gemini",
+]
+
+[[package]]
 name = "regex-lite"
 version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"

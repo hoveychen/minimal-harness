@@ -78,7 +78,7 @@ impl Transport for HttpTransport {
 }
 
 /// gemini-cli `retryWithBackoff` (utils/retry.ts): 10 attempts, 5 s doubling to 30 s, ±30 % jitter;
-/// a server-given delay (`Retry-After`, or `RetryInfo.retryDelay` in the error body) wins.
+/// a server-given `RetryInfo.retryDelay` in the error body raises the delay (`Retry-After` is ignored, as upstream).
 pub const CONNECT_MAX_ATTEMPTS: u32 = 10;
 const CONNECT_INITIAL_MS: u64 = 5000;
 const CONNECT_MAX_MS: u64 = 30000;
@@ -246,9 +246,16 @@ impl Provider for Client {
                         return Err(e);
                     }
                     connect_attempt += 1;
-                    let server = ra.and_then(|s| s.trim().parse::<f64>().ok()).map(|s| (s * 1000.0) as u64).or_else(|| retry_info_ms(&txt));
-                    let d = match server {
-                        Some(ms) => ms,
+                    // retry.ts ignores the HTTP Retry-After header; only the error body's
+                    // RetryInfo counts: max(backoff, hint) + 0..20 %, capped at 30 s; a hint over
+                    // 30 s fails the request (API-key path).
+                    let _ = ra;
+                    let d = match retry_info_ms(&txt) {
+                        Some(ms) if ms > CONNECT_MAX_MS => return Err(e),
+                        Some(ms) => {
+                            let base = ms.max(connect_delay);
+                            (base + base * (mh_core::util::rand64() % 201) / 1000).min(CONNECT_MAX_MS)
+                        }
                         None => jitter(connect_delay),
                     };
                     connect_delay = (connect_delay * 2).min(CONNECT_MAX_MS);

@@ -198,9 +198,11 @@ impl Acc {
 
     /// gemini-cli's stream validation; `Ok` is the reply.
     pub fn finish(self) -> Result<Reply, Fail> {
+        // gemini-cli has no blockReason branch: a blocked prompt (no candidates) is a stream without
+        // a finish reason and is retried like one; we keep the reason in the message.
         if let Some(b) = &self.block_reason {
-            if self.blocks.is_empty() {
-                return Err(Fail::Fatal(format!("The prompt was blocked by the Gemini API (blockReason: {}).", b)));
+            if self.blocks.is_empty() && self.finish.is_none() {
+                return Err(Fail::Retry(format!("Model stream ended without a finish reason. (NO_FINISH_REASON, blockReason: {})", b)));
             }
         }
         let fr = self.finish.as_deref();
