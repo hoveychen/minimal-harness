@@ -45,7 +45,7 @@ pub fn glob(ctx: &Ctx, args: &Json) -> Result<String, String> {
         true
     });
     // ripgrep --sort=modified: ascending (oldest first), ties by path
-    hits.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    hits.sort_unstable_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
     let paths: Vec<String> = hits.into_iter().map(|(_, p)| ctx.rel(&p)).collect();
     if paths.is_empty() {
         return Ok("No files found".into());

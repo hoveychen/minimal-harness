@@ -26,7 +26,7 @@ pub fn defs() -> Vec<ToolDef> {
                 *t = bash::pwsh_def(t);
             }
         }
-        v.sort_by(|a, b| a.name.cmp(&b.name));
+        v.sort_unstable_by(|a, b| a.name.cmp(&b.name));
     }
     v
 }

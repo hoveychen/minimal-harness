@@ -14,6 +14,7 @@ const CELL: u64 = PATCH * DOWNSAMPLE;
 const MAX_DIM: u32 = 4096;
 /// dsh-llm-deepseek DEFAULT_REQUEST_IMAGE_MAX_BYTES (encoded bytes of one request image).
 const MAX_BYTES: usize = 2 * 1024 * 1024;
+#[allow(dead_code)] // used by the macOS encoder only
 const QUALITY: [u32; 3] = [85, 75, 60];
 
 fn ceil_div(a: u64, b: u64) -> u64 {

@@ -102,7 +102,7 @@ pub fn walk(root: &Path, skip_vcs: bool, cap: usize, f: &mut dyn FnMut(Entry) ->
             Err(_) => continue,
         };
         let mut ents: Vec<_> = rd.flatten().collect();
-        ents.sort_by_key(|e| e.file_name());
+        ents.sort_unstable_by_key(|e| e.file_name());
         for e in ents.into_iter().rev() {
             let ft = match e.file_type() {
                 Ok(t) => t,

@@ -10,7 +10,7 @@ name = "minimal-harness-dsh"
 path = "src/main.rs"
 
 [features]
-default = ["tls", "chat"]
+default = ["tls"]
 # https:// endpoints without a forward proxy, on the operating system's TLS stack
 tls = ["mh-core/tls"]
 # DeepSeek's OpenAI-compatible chat route (--protocol chat)

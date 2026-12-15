@@ -76,7 +76,7 @@ pub fn discover(cwd: &Path) -> Vec<Skill> {
             Ok(rd) => rd.flatten().map(|e| (e.file_name().to_string_lossy().into_owned(), e.path())).collect(),
             Err(_) => continue,
         };
-        entries.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()).then(a.0.cmp(&b.0)));
+        entries.sort_unstable_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()).then(a.0.cmp(&b.0)));
         for (name, path) in entries {
             if skip_system && name == ".system" {
                 continue;

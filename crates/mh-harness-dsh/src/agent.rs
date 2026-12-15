@@ -197,7 +197,7 @@ impl Agent {
         // as before); dsh's MCP_SERVERS sections follow the rest, joined by a blank line.
         if !servers.list.is_empty() {
             defs.extend(servers.defs());
-            defs.sort_by(|a, b| a.name.cmp(&b.name));
+            defs.sort_unstable_by(|a, b| a.name.cmp(&b.name));
             for sec in servers.sections() {
                 system = format!("{}\n\n{}", system, sec);
             }

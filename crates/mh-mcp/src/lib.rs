@@ -755,7 +755,7 @@ pub fn session(setting: &str, proxy: Option<&str>, extra: Vec<Arc<Mcp>>) -> Arc<
     for (shown, h) in starting {
         match h.join() {
             Ok((Ok(m), dt)) => {
-                eprintln!("minimal-harness: mcp({}): connected in {:.1}s, {} tools", m.name, dt.as_secs_f64(), m.tools.len());
+                eprintln!("minimal-harness: mcp({}): connected in {} ms, {} tools", m.name, dt.as_millis(), m.tools.len());
                 keep.push(Arc::new(m));
             }
             Ok((Err(e), _)) => {
@@ -767,7 +767,7 @@ pub fn session(setting: &str, proxy: Option<&str>, extra: Vec<Arc<Mcp>>) -> Arc<
     }
     *POOL.lock().unwrap() = keep.clone();
     s.list.extend(keep);
-    s.list.sort_by(|a, b| a.name.cmp(&b.name));
+    s.list.sort_unstable_by(|a, b| a.name.cmp(&b.name));
     Arc::new(s)
 }
 
@@ -803,7 +803,7 @@ pub fn resource_defs() -> Vec<ToolDef> {
 /// as `JSON.stringify` writes the array.
 pub fn resource_servers_section(names: &[String]) -> String {
     let mut n: Vec<&String> = names.iter().collect();
-    n.sort();
+    n.sort_unstable();
     let arr = Json::Arr(n.into_iter().map(|s| Json::Str(s.clone())).collect());
     format!("## MCP resource servers\n\nUse list_mcp_resources, list_mcp_resource_templates, or read_mcp_resource with one of these names as the server argument: {}.", arr.to_string())
 }

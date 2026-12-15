@@ -13,6 +13,7 @@ use std::time::Duration;
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Protocol {
     Messages,
+    #[cfg(feature = "chat")]
     Chat,
 }
 
@@ -160,6 +161,7 @@ pub fn body_messages(model: &str, r: &Req) -> Json {
 }
 
 /// OpenAI-compatible body as in deepseek-harness packages/llm/llm-deepseek/src/serialize.ts.
+#[cfg(feature = "chat")]
 pub fn body_chat(model: &str, r: &Req) -> Json {
     let mut messages = Vec::new();
     if !r.system.is_empty() {
@@ -268,6 +270,7 @@ impl Client {
     pub fn body(&self, r: &Req) -> Json {
         match self.protocol {
             Protocol::Messages => body_messages(&self.model, r),
+            #[cfg(feature = "chat")]
             Protocol::Chat => body_chat(&self.model, r),
         }
     }
@@ -293,6 +296,7 @@ impl Provider for Client {
         let base = self.base_url.trim_end_matches('/');
         let url = match self.protocol {
             Protocol::Messages => format!("{}/v1/messages", base),
+            #[cfg(feature = "chat")]
             Protocol::Chat => format!("{}/chat/completions", base),
         };
         let mut headers = vec![
@@ -305,6 +309,7 @@ impl Provider for Client {
                 headers.push(("x-api-key", self.api_key.clone()));
                 headers.push(("anthropic-version", "2023-06-01".to_string()));
             }
+            #[cfg(feature = "chat")]
             Protocol::Chat => headers.push(("authorization", format!("Bearer {}", self.api_key))),
         }
         headers.push(("x-deepseek-harness-session-id", r.session.to_string()));
@@ -335,6 +340,7 @@ impl Provider for Client {
                 Ok(resp) => {
                     let r = match self.protocol {
                         Protocol::Messages => translate_messages(resp.body, r.abort, on),
+                        #[cfg(feature = "chat")]
                         Protocol::Chat => translate_chat(resp.body, r.abort, on),
                     };
                     match r {
@@ -388,6 +394,7 @@ impl SearchCfg {
         let endpoint = match protocol {
             Protocol::Messages => format!("{}/v1/messages", base),
             // DeepSeek's layout: /chat/completions beside /anthropic/v1/messages
+            #[cfg(feature = "chat")]
             Protocol::Chat => format!("{}/anthropic/v1/messages", base),
         };
         SearchCfg { endpoint, api_key: api_key.to_string(), proxy, user_agent: user_agent.to_string() }
@@ -653,6 +660,7 @@ fn translate_messages<R: std::io::Read>(r: R, abort: &std::sync::atomic::AtomicB
     Ok(Reply { blocks, stop: stop.unwrap_or(Stop::End), usage })
 }
 
+#[cfg(feature = "chat")]
 fn translate_chat<R: std::io::Read>(r: R, abort: &std::sync::atomic::AtomicBool, on: &mut dyn FnMut(Ev)) -> Result<Reply, String> {
     let mut text = String::new();
     let mut reasoning = String::new();
@@ -733,11 +741,13 @@ mod tests {
     use super::*;
     use std::sync::atomic::AtomicBool;
 
+    #[allow(dead_code)]
     fn req<'a>(msgs: &'a [Msg], abort: &'a AtomicBool) -> Req<'a> {
         Req { system: "s", messages: msgs, tools: &[], max_tokens: 10, effort: "off", session: "s", purpose: Purpose::Step, abort }
     }
 
     #[test]
+    #[cfg(feature = "chat")]
     fn tool_images() {
         let abort = AtomicBool::new(false);
         let call = Msg::Assistant(vec![Block::ToolCall { id: "c1".into(), name: "t".into(), args: "{}".into() }]);
@@ -874,6 +884,7 @@ mod user_parts_tests {
         assert!(body_messages("m", &r).to_string().contains(
             r#""messages":[{"role":"user","content":[{"type":"text","text":"Image \"a.png\" (sha256:x); request preview 1x1px."},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"QUJD"}},{"type":"text","text":"describe"},{"type":"text","text":"rc"}]}]"#
         ));
+        #[cfg(feature = "chat")]
         assert!(body_chat("m", &r).to_string().contains(r#"{"type":"image_url","image_url":{"url":"data:image/png;base64,QUJD"}}"#));
     }
 }

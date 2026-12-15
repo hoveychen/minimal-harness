@@ -113,7 +113,8 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
             "protocol" => {
                 o.protocol = match v.as_str() {
                     "messages" | "anthropic" => Protocol::Messages,
-                    "chat" | "openai" if cfg!(feature = "chat") => Protocol::Chat,
+                    #[cfg(feature = "chat")]
+                    "chat" | "openai" => Protocol::Chat,
                     _ => return Err(format!("unknown protocol {}", v)),
                 }
             }

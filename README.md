@@ -16,6 +16,32 @@ Small, headless coding-agent harnesses in Rust.
 
 Status: early work in progress.
 
+## Layout
+
+| crate | role |
+|---|---|
+| `mh-core` | message model, `Provider` trait, headless event mapping, JSON, HTTP/1.1 (`tls` feature) |
+| `mh-tls` | TLS client on the OS stack: Security.framework (macOS), `dlopen` libssl (Linux) |
+| `mh-provider` | providers; P1: DeepSeek official (Messages; `chat` feature for the OpenAI-compatible route) |
+| `mh-tools` | tool implementations shared by harnesses (files, search, shell, jobs, web, images) |
+| `mh-mcp` | MCP client (stdio, Streamable HTTP) |
+| `mh-harness-dsh` | the dsh-like harness (prompt, tool list, loop, compaction, subagents, plan, goals, skills) |
+| `minimal-harness-dsh` | binary: dsh-like harness + DeepSeek provider, headless |
+
+## Usage
+
+```sh
+DEEPSEEK_API_KEY=sk-... minimal-harness-dsh exec --workdir . "Fix the failing test"
+```
+
+stdout is JSONL, one event per line (`session.started`, `turn.started`, `item.delta` / `item.started` /
+`item.completed`, `usage`, `retry`, `notice`, `compaction`, `offload`, `goal_round`, `system_update`,
+`subagent.started`, `error`, `turn.completed` / `turn.failed`); see `crates/mh-core/src/event.rs`.
+Chain prompts in one session with ` ;; `. `minimal-harness-dsh help` lists the flags.
+
+Checks: `scripts/size.sh` (1 MiB budget per binary), `scripts/compare-dongle.sh` (request bodies
+against dongle-agent on the same mock script).
+
 ## License
 
 Dual-licensed under MIT or Apache-2.0, at your option. See `NOTICE` for the upstream projects whose

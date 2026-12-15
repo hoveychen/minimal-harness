@@ -1,0 +1,5 @@
+# Linux executables are linked non-PIE: position-independent code costs ~52 KB of relocations
+# (.rela.dyn) in minimal-harness-dsh and would push it over the 1 MiB budget (scripts/size.sh).
+# Shared libraries (libc, libssl) are still loaded at randomized addresses.
+[target.'cfg(target_os = "linux")']
+rustflags = ["-C", "relocation-model=static"]
