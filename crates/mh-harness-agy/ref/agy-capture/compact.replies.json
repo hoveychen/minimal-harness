@@ -1,0 +1,512 @@
+{
+ "stream": [
+  [
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": "<summary>\n1. **Task Overview**\n   - **Core request**: Change `world` to `gemini"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 11255,
+     "candidatesTokenCount": 25,
+     "totalTokenCount": 11303,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 25
+      }
+     ],
+     "thoughtsTokenCount": 23
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "qwoha83lKqaA0PEPx4iL8As"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": "` in `hello.txt` located in the workspace `<WS>`.\n   - **"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 11255,
+     "candidatesTokenCount": 51,
+     "totalTokenCount": 11329,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 51
+      }
+     ],
+     "thoughtsTokenCount": 23
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "qwoha83lKqaA0PEPx4iL8As"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": "Success criteria**: `<WS>/hello.txt` has `world` replaced with `gemini`."
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 11255,
+     "candidatesTokenCount": 78,
+     "totalTokenCount": 11356,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 78
+      }
+     ],
+     "thoughtsTokenCount": 23
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "qwoha83lKqaA0PEPx4iL8As"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": "\n   - **Status**: The requested edit is already completed; the user then invoked `/compact`.\n\n2. **Progress"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 11255,
+     "candidatesTokenCount": 103,
+     "totalTokenCount": 11381,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 103
+      }
+     ],
+     "thoughtsTokenCount": 23
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "qwoha83lKqaA0PEPx4iL8As"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": "**\n   - **Completed**:\n     - Read `<WS>/hello."
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 11255,
+     "candidatesTokenCount": 127,
+     "totalTokenCount": 11405,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 127
+      }
+     ],
+     "thoughtsTokenCount": 23
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "qwoha83lKqaA0PEPx4iL8As"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": "txt` (contained 1 line: `hello world`).\n     - Edited `<WS>/hello"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 11255,
+     "candidatesTokenCount": 155,
+     "totalTokenCount": 11433,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 155
+      }
+     ],
+     "thoughtsTokenCount": 23
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "qwoha83lKqaA0PEPx4iL8As"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": ".txt` via `edit_file` replacing `hello world` with `hello gemini` (1 replacement at line 1, `+"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 11255,
+     "candidatesTokenCount": 183,
+     "totalTokenCount": 11461,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 183
+      }
+     ],
+     "thoughtsTokenCount": 23
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "qwoha83lKqaA0PEPx4iL8As"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": "1/-1 lines`).\n     - Reported completion to the user with a clickable link to `/tmp/mh-agy"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 11255,
+     "candidatesTokenCount": 207,
+     "totalTokenCount": 11485,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 207
+      }
+     ],
+     "thoughtsTokenCount": 23
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "qwoha83lKqaA0PEPx4iL8As"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": "-cap/ws/hello.txt`.\n   - **Artifacts / Plans / Skills**: None created or read.\n   - **In"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 11255,
+     "candidatesTokenCount": 236,
+     "totalTokenCount": 11514,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 236
+      }
+     ],
+     "thoughtsTokenCount": 23
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "qwoha83lKqaA0PEPx4iL8As"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": " progress**: None.\n\n3. **Key Findings**\n   - `<WS>"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 11255,
+     "candidatesTokenCount": 260,
+     "totalTokenCount": 11538,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 260
+      }
+     ],
+     "thoughtsTokenCount": 23
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "qwoha83lKqaA0PEPx4iL8As"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": "/hello.txt` was a single-line text file (`hello world`) and is now `hello gemini`.\n\n4. **"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 11255,
+     "candidatesTokenCount": 287,
+     "totalTokenCount": 11565,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 287
+      }
+     ],
+     "thoughtsTokenCount": 23
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "qwoha83lKqaA0PEPx4iL8As"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": "Errors & Fixes**\n   - None encountered.\n\n5. **Active Context**\n   - Workspace: `/tmp/mh-agy-"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 11255,
+     "candidatesTokenCount": 316,
+     "totalTokenCount": 11594,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 316
+      }
+     ],
+     "thoughtsTokenCount": 23
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "qwoha83lKqaA0PEPx4iL8As"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": "cap/ws` (macOS).\n   - No active subagents, background tasks, or external sessions (a system notice indicated any"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 11255,
+     "candidatesTokenCount": 344,
+     "totalTokenCount": 11622,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 344
+      }
+     ],
+     "thoughtsTokenCount": 23
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "qwoha83lKqaA0PEPx4iL8As"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": " prior subagents/background tasks were stopped due to server restart, though none were running).\n\n6. **Next Steps**\n   "
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 11255,
+     "candidatesTokenCount": 371,
+     "totalTokenCount": 11649,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 371
+      }
+     ],
+     "thoughtsTokenCount": 23
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "qwoha83lKqaA0PEPx4iL8As"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": "- None required for the original taskâit is complete. Await the user's next instruction.\n\n7. **Commitments & Constraints"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 11255,
+     "candidatesTokenCount": 400,
+     "totalTokenCount": 11678,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 400
+      }
+     ],
+     "thoughtsTokenCount": 23
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "qwoha83lKqaA0PEPx4iL8As"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": "**\n   - Keep responses concise, formatted in GitHub-style markdown, and use clickable `file://` links for"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 11255,
+     "candidatesTokenCount": 425,
+     "totalTokenCount": 11703,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 425
+      }
+     ],
+     "thoughtsTokenCount": 23
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "qwoha83lKqaA0PEPx4iL8As"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": " referenced files.\n</summary>"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 11255,
+     "candidatesTokenCount": 432,
+     "totalTokenCount": 11710,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 432
+      }
+     ],
+     "thoughtsTokenCount": 23
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "qwoha83lKqaA0PEPx4iL8As"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "thoughtSignature": "ErUCCrICAVjVB3tZh3Z8kWU+0JMfTmWUn644p9PUF5F1FLX/hVNPzgK+0b9q2bb6x9D/HFL4IEvrxuPNj+8YqLwglJYPZA+XFig3qzeQvSrei0dN0Gw7mQD1a7O6LZmM+Z0kblzm7e1LtEzgiuPildqS5LoAhcqK2wPcnstqvqUiLgoKqOkevruONBKRPs0gS4p+haYW2Tk4/GjAVqvwnktVE9LabNX/Lzob2zPFVrogH9rF5QJZHcWuJkbV03qM3OuLnL60ckfIdM39GYq/TT91L85cUm6M7EmPVN2HdILtlV+MLjYlITGJdfvHGETaNHSEP8vy/V0BXLHMUZVQa/oPJI/XkVnc0RCoqUfwRwAgqGJ3KtF3S6T3/PobglnRx0xZdBIuSoRF7OZDgfINIYO6eU5qzBmD",
+         "text": ""
+        }
+       ]
+      },
+      "finishReason": "STOP"
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 11255,
+     "candidatesTokenCount": 432,
+     "totalTokenCount": 11710,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 432
+      }
+     ],
+     "thoughtsTokenCount": 23
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "qwoha83lKqaA0PEPx4iL8As"
+   }
+  ]
+ ]
+}

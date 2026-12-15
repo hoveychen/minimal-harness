@@ -98,6 +98,9 @@ pub struct Client {
     pub dump: Option<String>,
     /// Scale for retry delays (tests set 0).
     pub delay_scale: f64,
+    /// A harness with its own body shape (agy-like: per-tool declaration objects, its own
+    /// generationConfig and history rules) builds the whole request body here.
+    pub body_hook: Option<Box<dyn Fn(&Req) -> Json + Send + Sync>>,
 }
 
 impl Client {
@@ -111,6 +114,7 @@ impl Client {
             transport: Box::new(HttpTransport { proxy: None, timeout: Duration::from_secs(300) }),
             dump: None,
             delay_scale: 1.0,
+            body_hook: None,
         }
     }
 
@@ -129,6 +133,9 @@ impl Client {
     }
 
     pub fn body(&self, r: &Req) -> Json {
+        if let Some(f) = &self.body_hook {
+            return f(r);
+        }
         let cfg = match r.purpose {
             Purpose::Step => self.cfg.with_effort(r.effort),
             // gemini-cli's `chat-compression-*` aliases carry no config of their own; captured

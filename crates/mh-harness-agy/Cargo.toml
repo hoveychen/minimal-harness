@@ -1,0 +1,12 @@
+[package]
+name = "mh-harness-agy"
+description = "minimal-harness agy-like harness: Antigravity CLI's system prompt, tools, message wrapping and checkpoint compaction on the public Gemini API"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mh-core = { path = "../mh-core" }
+mh-provider-gemini = { path = "../mh-provider-gemini" }
+mh-tools = { path = "../mh-tools" }
+mh-mcp = { path = "../mh-mcp" }

@@ -59,6 +59,7 @@ method below; with more than one it is required (`-32602` otherwise).
 | `plan/review` | `session_id?`, `decision` (`approve` / `keep` / `dismiss`), `feedback?` (with `keep`) | `{ok}`: false when no review is open |
 | `goal/set` | `session_id?`, `action` (`create` / `pause` / `resume` / `clear`), `objective` (with `create`) | the state object. `create` / `resume` start a goal round on an idle session; `pause` interrupts a running turn |
 | `agent/interrupt` | `session_id?`, `agent_id` | `{ok: true}`; `-32003` for an unknown agent |
+| `question/answer` | `session_id?`, `id` (of the `question` event), `answers`: one array of chosen option strings per question, in order (an empty array skips a question) | `{ok}`: false when no such question is open. `-32005` for harnesses without questions (only the agy-like harness asks: `ask_question`) |
 | `shutdown` | — | `{ok: true}`; then the server closes every session and exits 0. EOF on stdin does the same |
 
 `effort`: `off` / `low` / `high` / `max`. `interactive: false` makes the session refuse
@@ -96,6 +97,7 @@ Every notification is `{"method": "event", "params": {…, "session_id"}}`. `par
 | `turn.failed` | `turn`, `error: {message}`, `settled` | the busy period ends on an error or an interrupt |
 | `state` | `state` | after `session/start`, on plan/goal changes, between runs of one busy period and after it ends |
 | `title` | `title` | the generated title (`title: true`) |
+| `question` | `id`, `agent?`, `questions: [{question, options, is_multi_select}]` | the model asks the user (agy-like `ask_question`, only with `interactive: true`); the tool waits for `question/answer` (an interrupt ends the wait) |
 
 Events of a subagent carry `"agent": "<id>"`; events without it belong to the main agent.
 
