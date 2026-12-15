@@ -1,4 +1,4 @@
-//! gemini-cli-like ("agy-like") harness: google-gemini/gemini-cli's non-interactive agent loop,
+//! gemini-cli-like harness: google-gemini/gemini-cli's non-interactive agent loop,
 //! system prompt, session context, tool declarations and tool outputs, on Gemini models.
 //!
 //! Reproduced from gemini-cli @ a637190 (v0.75.0-nightly.20261208, Apache-2.0). The system prompt and

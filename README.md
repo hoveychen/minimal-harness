@@ -25,7 +25,7 @@ Status: early work in progress.
 | `mh-provider` | providers; P1: DeepSeek official (Messages; `chat` feature for the OpenAI-compatible route) |
 | `mh-tools` | tool implementations shared by harnesses (files, search, shell, jobs, web, images) |
 | `mh-mcp` | MCP client (stdio, Streamable HTTP) |
-| `mh-siwc` | ChatGPT plan provider via OpenAI's Sign in with ChatGPT (`chatgpt` feature of the binaries) |
+| `mh-siwc` | ChatGPT plan provider via OpenAI's Sign in with ChatGPT (`chatgpt` feature, on by default in `minimal-harness-dsh`) |
 | `mh-harness-dsh` | the dsh-like harness (prompt, tool list, loop, compaction, subagents, plan, goals, skills) |
 | `minimal-harness-dsh` | binary: dsh-like harness + DeepSeek provider, headless |
 | `mh-provider-gemini` | Gemini API provider (`streamGenerateContent`, AI Studio API key) |
@@ -52,7 +52,7 @@ Long-lived modes ([docs/stdio-protocol.md](docs/stdio-protocol.md)):
   task and its subagents have settled) and `reply` (continue it), with progress notifications and
   cancellation. Add it to another agent's MCP config to use the harness as a subagent.
 
-ChatGPT plan (build with `--features chatgpt`): `minimal-harness-dsh login`, then `exec --provider chatgpt …`;
+ChatGPT plan (default feature `chatgpt`; `--no-default-features --features tls` drops it): `minimal-harness-dsh login`, then `exec --provider chatgpt …`;
 terms, limits and the request mapping are in [crates/mh-siwc/README.md](crates/mh-siwc/README.md).
 
 ```sh
