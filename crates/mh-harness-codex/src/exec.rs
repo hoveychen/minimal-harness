@@ -429,7 +429,6 @@ struct ExecCommandToolOutput {
     chunk_id: String,
     wall_time: Duration,
     raw_output: CapturedStream,
-    truncation_policy: TruncationPolicy,
     max_output_tokens: Option<usize>,
     process_id: Option<i32>,
     exit_code: Option<i32>,
@@ -437,53 +436,29 @@ struct ExecCommandToolOutput {
 }
 
 impl ExecCommandToolOutput {
-    fn model_output_policy(&self) -> TruncationPolicy {
-        let requested = TruncationPolicy::Tokens(self.max_output_tokens.unwrap_or(DEFAULT_MAX_OUTPUT_TOKENS));
-        if requested.byte_budget() < self.truncation_policy.byte_budget() {
-            requested
-        } else {
-            self.truncation_policy
-        }
-    }
-
-    fn response_header(&self) -> String {
-        let mut sections = Vec::new();
+    /// `code_mode_result`: what `tools.exec_command` / `tools.write_stdin` resolve to in code mode
+    /// (serde_json with preserve_order: fields in struct order, `None`s skipped).
+    fn code_mode_result(&self) -> Json {
+        let mut o = Json::obj();
         if !self.chunk_id.is_empty() {
-            sections.push(format!("Chunk ID: {}", self.chunk_id));
+            o.set("chunk_id", self.chunk_id.as_str());
         }
-        let wall_time_seconds = self.wall_time.as_secs_f64();
-        sections.push(format!("Wall time: {wall_time_seconds:.4} seconds"));
-        if let Some(exit_code) = self.exit_code {
-            sections.push(format!("Process exited with code {exit_code}"));
+        o.set("wall_time_seconds", Json::Num(self.wall_time.as_secs_f64()));
+        if let Some(c) = self.exit_code {
+            o.set("exit_code", c as f64);
         }
-        if let Some(process_id) = &self.process_id {
-            sections.push(format!("Process running with session ID {process_id}"));
+        if let Some(p) = self.process_id {
+            o.set("session_id", p as f64);
         }
         if let Some(n) = self.original_token_count {
-            sections.push(format!("Original token count: {n}"));
+            o.set("original_token_count", n as f64);
         }
-        sections.push("Output:".to_string());
-        sections.join("\n")
-    }
-
-    fn response_text(&self) -> String {
-        let header = self.response_header();
-        let output_budget = with_serialization_allowance(self.truncation_policy)
-            .byte_budget()
-            .saturating_sub(header.len().saturating_add(1));
-        let mut policy = self.model_output_policy();
-        let mut output = self.raw_output.render(policy, self.original_token_count);
-        while output.len() > output_budget && policy.byte_budget() > 0 {
-            let excess_bytes = output.len() - output_budget;
-            policy = match policy {
-                TruncationPolicy::Bytes(b) => TruncationPolicy::Bytes(b.saturating_sub(excess_bytes)),
-                TruncationPolicy::Tokens(t) => {
-                    TruncationPolicy::Tokens(t.saturating_sub(TruncationPolicy::Bytes(excess_bytes).token_budget()))
-                }
-            };
-            output = self.raw_output.render(policy, self.original_token_count);
-        }
-        format!("{header}\n{output}")
+        let output = match self.max_output_tokens {
+            Some(max) => self.raw_output.render(TruncationPolicy::Tokens(max), self.original_token_count),
+            None => self.raw_output.text.clone(),
+        };
+        o.set("output", output);
+        o
     }
 }
 
@@ -497,6 +472,72 @@ fn generate_chunk_id() -> String {
 // ---------------------------------------------------------------------------------------------
 
 const PARSE_PREFIX: &str = "failed to parse function arguments: ";
+
+/// serde_json's ` at line 1 column N` for an error on `key`'s value (after the value) or, without a
+/// key, at the end of the object; code mode passes `JSON.stringify` output, compact like ours.
+fn perr(e: String, args: &Json, key: Option<&str>) -> String {
+    let raw = args.to_string();
+    let col = key.and_then(|k| value_end(&raw, k)).unwrap_or(raw.len());
+    format!("{PARSE_PREFIX}{e} at line 1 column {}", raw[..col.min(raw.len())].chars().count())
+}
+
+/// Byte offset just past the value of the top-level `key` in compact JSON.
+fn value_end(raw: &str, key: &str) -> Option<usize> {
+    let b = raw.as_bytes();
+    let pat = format!("{}:", Json::Str(key.to_string()));
+    let (mut i, mut depth, mut in_str) = (0usize, 0i32, false);
+    let mut start = None;
+    while i < b.len() {
+        let c = b[i];
+        if in_str {
+            if c == b'\\' {
+                i += 1;
+            } else if c == b'"' {
+                in_str = false;
+            }
+        } else if depth == 1 && c == b'"' && raw[i..].starts_with(&pat) {
+            start = Some(i + pat.len());
+            break;
+        } else if c == b'"' {
+            in_str = true;
+        } else if c == b'{' || c == b'[' {
+            depth += 1;
+        } else if c == b'}' || c == b']' {
+            depth -= 1;
+        }
+        i += 1;
+    }
+    let mut i = start?;
+    let (mut depth, mut in_str) = (0i32, false);
+    while i < b.len() {
+        let c = b[i];
+        if in_str {
+            if c == b'\\' {
+                i += 1;
+            } else if c == b'"' {
+                in_str = false;
+                if depth == 0 {
+                    return Some(i + 1);
+                }
+            }
+        } else {
+            match c {
+                b'"' => in_str = true,
+                b'{' | b'[' => depth += 1,
+                b'}' | b']' if depth > 0 => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some(i + 1);
+                    }
+                }
+                b',' | b'}' if depth == 0 => return Some(i),
+                _ => {}
+            }
+        }
+        i += 1;
+    }
+    Some(b.len())
+}
 
 fn unexpected(v: &Json) -> String {
     match v {
@@ -613,7 +654,7 @@ fn parse_exec_args(args: &Json) -> Result<ExecCommandArgs, String> {
     let m = entries(args, "ExecCommandWorkdirArgs")?;
     for (k, v) in m {
         if k == "workdir" {
-            opt(v, as_string).map_err(|e| format!("{PARSE_PREFIX}{e}"))?;
+            opt(v, as_string).map_err(|e| perr(e, args, Some(k)))?;
         }
     }
     // Pass 2: the full `ExecCommandArgs`, keys in document order like serde's map visitor.
@@ -642,10 +683,10 @@ fn parse_exec_args(args: &Json) -> Result<ExecCommandArgs, String> {
         Ok(())
     };
     for (k, v) in m {
-        step(&mut out, &mut have_cmd, k, v).map_err(|e| format!("{PARSE_PREFIX}{e}"))?;
+        step(&mut out, &mut have_cmd, k, v).map_err(|e| perr(e, args, Some(k)))?;
     }
     if !have_cmd {
-        return Err(format!("{PARSE_PREFIX}missing field `cmd`"));
+        return Err(perr("missing field `cmd`".into(), args, None));
     }
     Ok(out)
 }
@@ -661,10 +702,10 @@ fn parse_session_id(args: &Json) -> Result<i32, String> {
     let mut id = None;
     for (k, v) in m {
         if k == "session_id" {
-            id = Some(as_i32(v).map_err(|e| format!("{PARSE_PREFIX}{e}"))?);
+            id = Some(as_i32(v).map_err(|e| perr(e, args, Some(k)))?);
         }
     }
-    id.ok_or_else(|| format!("{PARSE_PREFIX}missing field `session_id`"))
+    id.ok_or_else(|| perr("missing field `session_id`".into(), args, None))
 }
 
 fn parse_write_stdin_args(args: &Json) -> Result<WriteStdinArgs, String> {
@@ -677,7 +718,7 @@ fn parse_write_stdin_args(args: &Json) -> Result<WriteStdinArgs, String> {
             "max_output_tokens" => opt(v, as_usize).map(|n| out.max_output_tokens = n),
             _ => Ok(()),
         };
-        r.map_err(|e| format!("{PARSE_PREFIX}{e}"))?;
+        r.map_err(|e| perr(e, args, Some(k)))?;
     }
     Ok(out)
 }
@@ -1289,19 +1330,19 @@ impl Drop for Exec {
     }
 }
 
-fn aborted_exec_command(started: Instant) -> (String, bool) {
+fn aborted_exec_command(started: Instant) -> Result<Json, String> {
     let secs = started.elapsed().as_secs_f32().max(0.1);
-    (format!("Wall time: {secs:.1} seconds\naborted by user"), true)
+    Err(format!("Wall time: {secs:.1} seconds\naborted by user"))
 }
 
-fn aborted_user(started: Instant) -> (String, bool) {
+fn aborted_user(started: Instant) -> Result<Json, String> {
     let secs = started.elapsed().as_secs_f32().max(0.1);
-    (format!("aborted by user after {secs:.1}s"), true)
+    Err(format!("aborted by user after {secs:.1}s"))
 }
 
-fn exec_command_failed(debug_err: String) -> (String, bool) {
+fn exec_command_failed(debug_err: String) -> Result<Json, String> {
     let message = format!("exec_command failed: {debug_err}");
-    (truncate_middle_chars(&message, EXEC_COMMAND_REJECTION_MAX_BYTES), true)
+    Err(truncate_middle_chars(&message, EXEC_COMMAND_REJECTION_MAX_BYTES))
 }
 
 impl Exec {
@@ -1391,11 +1432,11 @@ impl Exec {
     }
 
     /// `exec_command`: args = the parsed JSON arguments. Returns (model-facing output, is_error).
-    pub fn exec_command(&self, args: &Json, cwd: &Path, abort: &AtomicBool) -> (String, bool) {
+    pub fn exec_command(&self, args: &Json, cwd: &Path, abort: &AtomicBool) -> Result<Json, String> {
         let started = Instant::now();
         let args = match parse_exec_args(args) {
             Ok(a) => a,
-            Err(e) => return (e, true),
+            Err(e) => return Err(e),
         };
         let cwd = match args.workdir.as_deref().filter(|w| !w.is_empty()) {
             Some(w) => cwd.join(w),
@@ -1403,15 +1444,15 @@ impl Exec {
         };
         // resolve_sandbox_permissions
         if args.justification.is_some() && args.sandbox_permissions.is_none() {
-            return ("`justification` requires an explicit `sandbox_permissions`; use `sandbox_permissions: \"require_escalated\"` for unsandboxed execution, or omit `justification`.".to_string(), true);
+            return Err("`justification` requires an explicit `sandbox_permissions`; use `sandbox_permissions: \"require_escalated\"` for unsandboxed execution, or omit `justification`.".to_string());
         }
         let argv = match self.command_argv(&args.cmd, args.shell.as_deref(), args.login) {
             Ok(a) => a,
-            Err(e) => return (e, true),
+            Err(e) => return Err(e),
         };
         // approval_policy = never: `prompt_is_rejected_by_policy(Never, false)` rejects overrides.
         if args.sandbox_permissions.unwrap_or(SandboxPermissions::UseDefault) != SandboxPermissions::UseDefault {
-            return ("approval policy is Never; reject command — you cannot ask for escalated permissions if the approval policy is Never".to_string(), true);
+            return Err("approval policy is Never; reject command — you cannot ask for escalated permissions if the approval policy is Never".to_string());
         }
         if abort.load(Ordering::Relaxed) {
             return aborted_exec_command(started);
@@ -1467,30 +1508,29 @@ impl Exec {
             chunk_id,
             wall_time,
             raw_output,
-            truncation_policy: MODEL_TRUNCATION_POLICY,
             max_output_tokens: args.max_output_tokens,
             process_id: response_process_id,
             exit_code,
             original_token_count: Some(original_token_count),
         };
-        (out.response_text(), false)
+        Ok(out.code_mode_result())
     }
 
     /// `write_stdin`: args = the parsed JSON arguments. Returns (model-facing output, is_error).
-    pub fn write_stdin(&self, args: &Json, abort: &AtomicBool) -> (String, bool) {
+    pub fn write_stdin(&self, args: &Json, abort: &AtomicBool) -> Result<Json, String> {
         let started = Instant::now();
         let session_id = match parse_session_id(args) {
             Ok(id) => id,
-            Err(e) => return (e, true),
+            Err(e) => return Err(e),
         };
-        let unknown = |id: i32| (format!("write_stdin failed: Unknown process id {id}"), true);
+        let unknown = |id: i32| Err(format!("write_stdin failed: Unknown process id {id}"));
         let proc = match self.lock().processes.get(&session_id) {
             Some(e) => Arc::clone(&e.proc),
             None => return unknown(session_id),
         };
         let args = match parse_write_stdin_args(args) {
             Ok(a) => a,
-            Err(e) => return (e, true),
+            Err(e) => return Err(e),
         };
         let _interaction = proc.interaction.lock().unwrap_or_else(|e| e.into_inner());
         let tty = {
@@ -1511,16 +1551,13 @@ impl Exec {
             if !tty {
                 if args.chars == INTERRUPT {
                     if let Err(e) = proc.interrupt() {
-                        return (format!("write_stdin failed: Unified exec process failed: {e}"), true);
+                        return Err(format!("write_stdin failed: Unified exec process failed: {e}"));
                     }
                 } else {
-                    return (
-                        "write_stdin failed: stdin is closed for this session; rerun exec_command with tty=true to keep stdin open".to_string(),
-                        true,
-                    );
+                    return Err("write_stdin failed: stdin is closed for this session; rerun exec_command with tty=true to keep stdin open".to_string());
                 }
             } else if proc.write(args.chars.as_bytes()).is_err() && !proc.has_exited() {
-                return ("write_stdin failed: failed to write to stdin".to_string(), true);
+                return Err("write_stdin failed: failed to write to stdin".to_string());
             }
         }
         let yield_time_ms = {
@@ -1562,13 +1599,12 @@ impl Exec {
             chunk_id,
             wall_time,
             raw_output,
-            truncation_policy: MODEL_TRUNCATION_POLICY,
             max_output_tokens: args.max_output_tokens,
             process_id,
             exit_code,
             original_token_count: Some(original_token_count),
         };
-        (out.response_text(), false)
+        Ok(out.code_mode_result())
     }
 
     /// Kill every running process (session end), like `terminate_all_processes`.

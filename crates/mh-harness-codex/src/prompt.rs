@@ -1,95 +1,49 @@
-//! What codex puts in front of the conversation: the base instructions (model template, with the
-//! `update_plan` sections removed while the tool is off), the `<permissions instructions>` developer
-//! message, and the first user message of contextual fragments (AGENTS.md, `<environment_context>`).
+//! What codex puts in front of the conversation in code mode: the `additional_tools` item (the
+//! `functions` namespace: `exec`, `wait`, `send_message_to_user_async`), the model's base
+//! instructions as a developer message, the `<permissions instructions>` developer message, and the
+//! user message of contextual fragments (AGENTS.md, `<environment_context>`).
 //!
-//! Sources (codex rust-v0.177.4): `models-manager/models.json` (gpt-5.5 `instructions_template`),
-//! `models-manager/prompt.md` (fallback for unknown models), `prompts/src/update_plan_instructions.rs`,
-//! `core/src/agents_md.rs`, `codex-home/src/instructions/mod.rs`, `core/src/context/user_instructions.rs`,
-//! `core/src/context/environment_context.rs`, `core/src/context/world_state/environment.rs`,
-//! `core/src/session/turn_context.rs` (`local_time_context`). Texts in `upstream/` are codex's own,
-//! byte for byte.
+//! Sources (codex rust-v0.177.4): `models-manager/models.json` (gpt-6.3-astra
+//! `model_messages.instructions_template`, rendered), `core/src/tools/code_mode/`,
+//! `code-mode-protocol/src/description.rs`, `core/src/agents_md.rs`, `codex-home/src/instructions/mod.rs`,
+//! `core/src/context/environment_context.rs`, `core/src/session/turn_context.rs`
+//! (`local_time_context`). Texts in `upstream/` are codex's own, byte for byte, taken from requests
+//! codex 0.177.4 sent (`tests/fixtures/codex-cm-*.jsonl`).
 
 use std::path::{Path, PathBuf};
 
-pub const GPT_5_5_TEMPLATE: &str = include_str!("upstream/gpt-5.5.md");
-pub const FALLBACK_TEMPLATE: &str = include_str!("upstream/prompt.md");
+/// gpt-6.3-astra's base instructions as codex sends them.
+pub const GPT_6_3_ASTRA: &str = include_str!("upstream/gpt-6.3-astra.md");
+/// The `tools` of the `additional_tools` input item (one `functions` namespace).
+pub const CODE_MODE_TOOLS: &str = include_str!("upstream/code_mode_tools.json");
 /// `sandbox_mode = danger-full-access`, `approval_policy = never` (the only setting reproduced).
 pub const PERMISSIONS: &str = include_str!("upstream/permissions.md");
 pub const SUMMARIZATION_PROMPT: &str = include_str!("upstream/compact_prompt.md");
 pub const SUMMARY_PREFIX: &str = include_str!("upstream/compact_summary_prefix.md");
 
-/// The model metadata codex uses for the request shape.
+/// The default model: codex 0.177.4's default, a code-mode-only model.
+pub const DEFAULT_MODEL: &str = "gpt-6.3-astra";
+
+/// The model metadata codex uses for the request shape (models.json, gpt-6.3-astra). Every slug
+/// gets gpt-6.3-astra's instructions, tools and defaults; only the slug on the wire changes.
 #[derive(Clone, Debug)]
 pub struct Model {
     pub slug: String,
-    /// `models.json` entry (gpt-5.5) vs `model_info_from_slug` fallback.
-    pub known: bool,
-    pub template: &'static str,
-    pub apply_patch: bool,
-    pub default_effort: Option<&'static str>,
-    /// `reasoning.summary` sent by default (`default_reasoning_summary`; `none` is not sent).
-    pub default_summary: Option<&'static str>,
-    pub verbosity: Option<&'static str>,
+    pub instructions: &'static str,
+    pub default_effort: &'static str,
+    pub verbosity: &'static str,
     pub context_window: u64,
 }
 
 impl Model {
     pub fn lookup(slug: &str) -> Model {
-        if slug == "gpt-5.5" {
-            Model { slug: slug.into(), known: true, template: GPT_5_5_TEMPLATE, apply_patch: true, default_effort: Some("medium"), default_summary: None, verbosity: Some("low"), context_window: 272_000 }
-        } else {
-            Model { slug: slug.into(), known: false, template: FALLBACK_TEMPLATE, apply_patch: false, default_effort: None, default_summary: Some("auto"), verbosity: None, context_window: 272_000 }
-        }
+        Model { slug: slug.into(), instructions: GPT_6_3_ASTRA, default_effort: "low", verbosity: "low", context_window: 272_000 }
     }
 
     /// `auto_compact_token_limit()`: 90 % of the context window.
     pub fn auto_compact_limit(&self) -> u64 {
         self.context_window * 9 / 10
     }
-
-    pub fn base_instructions(&self, update_plan: bool) -> String {
-        if update_plan {
-            self.template.to_string()
-        } else {
-            without_update_plan_instructions(self.template)
-        }
-    }
-}
-
-/// `prompts/src/update_plan_instructions.rs::without_update_plan_instructions`.
-pub fn without_update_plan_instructions(instructions: &str) -> String {
-    let lines: Vec<&str> = instructions.split_inclusive('\n').collect();
-    let mut rendered = String::with_capacity(instructions.len());
-    let mut index = 0;
-    while index < lines.len() {
-        let line = lines[index].trim_end();
-        if matches!(line, "## Planning" | "## `update_plan`" | "## Plan tool" | "## Plan Mode vs update_plan tool") {
-            let end = (index + 1..lines.len()).find(|&n| lines[n].starts_with("# ") || lines[n].starts_with("## ")).unwrap_or(lines.len());
-            let is_checklist = line != "## Planning"
-                || lines[index..end].iter().any(|l| l.starts_with("You have access to an `update_plan` tool") || l.starts_with("When `update_plan` is available, follow this section"));
-            if is_checklist {
-                index = end;
-                continue;
-            }
-        }
-        if line == "Progress visibility:" && lines.get(index + 1).is_some_and(|l| l.starts_with("If update_plan is available")) {
-            index += 2;
-            if lines.get(index).is_some_and(|l| l.trim().is_empty()) {
-                index += 1;
-            }
-            continue;
-        }
-        if line.starts_with("- Use the plan tool ") || line.starts_with("- If you create a checklist or task list,") {
-            index += 1;
-            while index < lines.len() && (lines[index].starts_with(' ') || lines[index].starts_with('\t')) {
-                index += 1;
-            }
-            continue;
-        }
-        rendered.push_str(lines[index]);
-        index += 1;
-    }
-    rendered
 }
 
 pub fn xml_escape(out: &mut String, v: &str) {
@@ -313,11 +267,5 @@ mod tests {
         let want = format!("# AGENTS.md instructions for {}\n\n<INSTRUCTIONS>\nGlobal pref: use tabs.\n\n--- project-doc ---\n\n# Proj\nAlways run make test.\n\n</INSTRUCTIONS>", ws.display());
         assert_eq!(agents_md(&ws, &home).unwrap(), want);
         let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn plan_sections() {
-        let t = "# A\nkeep\n## Planning\nYou have access to an `update_plan` tool x\nmore\n## Next\n- Use the plan tool for y\n  cont\nend\n";
-        assert_eq!(without_update_plan_instructions(t), "# A\nkeep\n## Next\nend\n");
     }
 }
