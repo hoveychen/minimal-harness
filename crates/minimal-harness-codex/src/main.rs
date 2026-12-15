@@ -41,7 +41,8 @@ Harness:
   --workdir DIR         default the current directory                            env MH_WORKDIR
   --effort E            none|minimal|low|medium|high|xhigh (off=none, max=xhigh); default: the model's   env MH_EFFORT
   --context-window N    override the model's context window (compaction at 90%)  env MH_CONTEXT_WINDOW
-  --codex-home DIR      default ~/.codex (only AGENTS.md is read)                env CODEX_HOME";
+  --codex-home DIR      default ~/.codex (only AGENTS.md is read)                env CODEX_HOME
+  --mcp-config FILE|URL mcpServers JSON (default off)                       env MH_MCP_CONFIG";
 
 struct Opts {
     chatgpt: bool,
@@ -50,11 +51,25 @@ struct Opts {
     account: Option<String>,
     llm_proxy: Option<String>,
     dump: Option<String>,
+    mcp_config: String,
+    #[cfg(feature = "cua")]
+    cua_driver: String,
     cfg: Config,
 }
 
 fn parse(args: &[String]) -> Result<(Opts, String), String> {
-    let mut o = Opts { chatgpt: false, base_url: "https://api.openai.com/v1".into(), api_key: String::new(), account: None, llm_proxy: None, dump: None, cfg: Config::default() };
+    let mut o = Opts {
+        chatgpt: false,
+        base_url: "https://api.openai.com/v1".into(),
+        api_key: String::new(),
+        account: None,
+        llm_proxy: None,
+        dump: None,
+        mcp_config: "off".into(),
+        #[cfg(feature = "cua")]
+        cua_driver: mh_cua::DEFAULT.into(),
+        cfg: Config::default(),
+    };
     let mut kv: Vec<(String, String)> = Vec::new();
     for (env, key) in [
         ("MH_PROVIDER", "provider"),
@@ -68,6 +83,9 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
         ("MH_EFFORT", "effort"),
         ("MH_CONTEXT_WINDOW", "context_window"),
         ("CODEX_HOME", "codex_home"),
+        ("MH_MCP_CONFIG", "mcp_config"),
+        #[cfg(feature = "cua")]
+        ("MH_CUA_DRIVER", "cua_driver"),
     ] {
         if let Ok(v) = std::env::var(env) {
             kv.push((key.into(), v));
@@ -120,6 +138,9 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
             }
             "context_window" => c.context_window = Some(v.parse().map_err(|_| format!("bad context_window: {}", v))?),
             "codex_home" => c.codex_home = PathBuf::from(v),
+            "mcp_config" => o.mcp_config = v,
+            #[cfg(feature = "cua")]
+            "cua_driver" => o.cua_driver = v,
             _ => return Err(format!("unknown option --{}", k.replace('_', "-"))),
         }
     }
@@ -153,7 +174,10 @@ fn main() {
             return;
         }
         Some("help") | Some("--help") | Some("-h") => {
-            println!("{}\n{}", HELP, mh_siwc::cli::HELP);
+            println!("{}", HELP);
+            #[cfg(feature = "cua")]
+            println!("{}", mh_cua::HELP);
+            println!("{}", mh_siwc::cli::HELP);
             return;
         }
         _ => {
@@ -165,9 +189,16 @@ fn main() {
         eprintln!("{}: {}", NAME, e);
         std::process::exit(2)
     };
-    let (opts, prompt) = parse(&args[1..]).unwrap_or_else(|e| fail(e));
+    let (mut opts, prompt) = parse(&args[1..]).unwrap_or_else(|e| fail(e));
     let be = backend(&opts).unwrap_or_else(|e| fail(e));
     let mode = args[0].as_str();
+    if mode == "exec" && prompt.trim().is_empty() {
+        fail("exec needs a prompt".into());
+    }
+    #[cfg(feature = "cua")]
+    mh_cua::register(&opts.cua_driver);
+    // the server set is fixed for the process (every session shares it)
+    opts.cfg.mcp = mh_mcp::session(&opts.mcp_config, opts.llm_proxy.as_deref(), Vec::new());
     if mode != "exec" {
         if !prompt.is_empty() {
             fail(format!("{} takes no prompt (unexpected {:?})", mode, prompt));
@@ -184,9 +215,6 @@ fn main() {
             mh_headless::stdio::serve(host, input, out);
         }
         std::process::exit(0);
-    }
-    if prompt.trim().is_empty() {
-        fail("exec needs a prompt".into());
     }
     let ok = exec(opts.cfg, be, &prompt);
     std::process::exit(if ok { 0 } else { 1 });
@@ -217,6 +245,9 @@ impl Out {
 fn exec(cfg: Config, be: Arc<dyn Backend>, prompt: &str) -> bool {
     let id = mh_harness_codex::ids::v7();
     let mut out = Out { mapper: Mapper::new() };
+    for (name, e) in &cfg.mcp.failed {
+        out.line(&Json::obj().with("type", "error").with("message", format!("MCP server {}: {}", name, e)));
+    }
     out.line(&Json::obj().with("type", "session.started").with("session_id", id.as_str()).with("harness", HARNESS).with("model", cfg.model.as_str()));
     let mut a = Agent::new(cfg, be, &id);
     let abort = AtomicBool::new(false);

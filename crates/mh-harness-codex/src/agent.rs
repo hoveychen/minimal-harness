@@ -36,12 +36,14 @@ pub struct Config {
     pub codex_home: PathBuf,
     /// Override the model's context window (auto-compaction at 90 %).
     pub context_window: Option<u64>,
+    /// MCP servers (`mh_mcp::session`): their tools are deferred `mcp__<server>` namespaces.
+    pub mcp: Arc<mh_mcp::Servers>,
 }
 
 impl Default for Config {
     fn default() -> Config {
         let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-        Config { workdir: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")), model: prompt::DEFAULT_MODEL.into(), effort: None, codex_home: home.join(".codex"), context_window: None }
+        Config { workdir: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")), model: prompt::DEFAULT_MODEL.into(), effort: None, codex_home: home.join(".codex"), context_window: None, mcp: mh_mcp::Servers::none() }
     }
 }
 
@@ -105,7 +107,7 @@ impl Agent {
             model.context_window = w;
         }
         let exec = Arc::new(Exec::new());
-        let code_mode = CodeMode::new(exec.clone(), &cfg.workdir);
+        let code_mode = CodeMode::new(exec.clone(), &cfg.workdir, cfg.mcp.clone());
         Agent { cfg, model, backend, thread: thread.into(), history: Vec::new(), exec, code_mode, totals: Usage::default(), last_total: 0 }
     }
 
@@ -116,8 +118,13 @@ impl Agent {
         let mut out = vec![
             Json::obj().with("type", "additional_tools").with("id", crate::ids::item("at")).with("role", "developer").with("tools", tools),
             wire::message(&crate::ids::item("msg"), "developer", vec![wire::input_text(self.model.instructions)]),
-            wire::message(&crate::ids::item("msg"), "developer", vec![wire::input_text(prompt::PERMISSIONS.trim_end_matches('\n'))]),
         ];
+        // the permissions message; with MCP tools, the deferred namespaces follow (world state `tools`)
+        let mut perms = vec![wire::input_text(prompt::PERMISSIONS.trim_end_matches('\n'))];
+        if let Some(f) = self.code_mode.tools_fragment() {
+            perms.push(wire::input_text(f));
+        }
+        out.push(wire::message(&crate::ids::item("msg"), "developer", perms));
         let mut parts = Vec::new();
         if let Some(a) = prompt::agents_md(&self.cfg.workdir, &self.cfg.codex_home) {
             parts.push(wire::input_text(&a));

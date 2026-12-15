@@ -13,9 +13,13 @@ path = "src/main.rs"
 default = ["tls"]
 # https:// endpoints without a forward proxy, on the operating system's TLS stack
 tls = ["mh-core/tls"]
+# computer use: Cua Driver as the MCP server cua-driver-mcp (--cua-driver)
+cua = ["dep:mh-cua"]
 
 [dependencies]
 mh-core = { path = "../mh-core" }
 mh-siwc = { path = "../mh-siwc" }
 mh-headless = { path = "../mh-headless" }
 mh-harness-codex = { path = "../mh-harness-codex" }
+mh-mcp = { path = "../mh-mcp" }
+mh-cua = { path = "../mh-cua", optional = true }

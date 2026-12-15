@@ -13,8 +13,17 @@
 #   cm-run2: the same in a git repository with $CODEX_HOME/AGENTS.md + project AGENTS.md.
 #   cm-compact (script-cm-compact.json): the first response reports 250k tokens -> inline
 #     compaction mid-turn (summary request, history rebuilt), then apply_patch and done.
+#   cm-mcp (script-cm-mcp.json, prompt "Get the screen size"): two stdio MCP servers,
+#     crates/mh-cua/tests/mock-cua-driver as cua-driver-mcp (with instructions) and
+#     scripts/codex_mcp_mock.py as docs (none): the deferred `<tools>` namespaces in the permissions
+#     message; calls (text, image, isError result), ALL_TOOLS' TypeScript declarations (comments,
+#     enum/const, anyOf + $ref, outputSchema), structuredContent, a JSON-RPC error result, a
+#     non-object argument; list/read resources and templates, their errors. codex had them in
+#     config.toml `[mcp_servers.*]` (cua-driver-mcp with env CUA_DRIVER_RS_TELEMETRY_ENABLED and
+#     CUA_DRIVER_RS_UPDATE_CHECK = "false"); minimal-harness-codex gets the same as --mcp-config.
+#   cm-mcp-compact: cm-compact with those two servers (`<tools>` again in the rebuilt context).
 #
-#   scripts/compare-codex.sh [cm-run1|cm-run2|cm-compact ...]      env: MH_BIN, PORT
+#   scripts/compare-codex.sh [cm-run1|cm-run2|cm-compact|cm-mcp|cm-mcp-compact ...]   env: MH_BIN, PORT
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -23,9 +32,12 @@ F=$here/crates/mh-harness-codex/tests/fixtures
 PORT=${PORT:-18801}
 C=/tmp/cdx
 fail=0
-for v in ${@:-cm-run1 cm-run2 cm-compact}; do
-  model=gpt-6.3-astra; extra=(); script=script-cm-run.json
-  case $v in cm-compact) script=script-cm-compact.json ;; esac
+for v in ${@:-cm-run1 cm-run2 cm-compact cm-mcp cm-mcp-compact}; do
+  model=gpt-6.3-astra; extra=(); script=script-cm-run.json; prompt="Change world to codex in hello.txt"
+  case $v in
+    cm-compact|cm-mcp-compact) script=script-cm-compact.json ;;
+    cm-mcp) script=script-cm-mcp.json; prompt="Get the screen size" ;;
+  esac
   rm -rf $C && mkdir -p $C/home $C/ws && printf 'hello world\n' > $C/ws/hello.txt
   if [ "$v" = cm-run2 ]; then
     (cd $C/ws && git init -q)
@@ -33,10 +45,19 @@ for v in ${@:-cm-run1 cm-run2 cm-compact}; do
     printf '# Proj\nAlways run make test.\n' > $C/ws/AGENTS.md
     mkdir -p $C/ws/src && printf 'x\n' > $C/ws/src/a.rs
   fi
+  case $v in cm-mcp*)
+    cat > $C/mcp.json <<J
+{"mcpServers": {
+  "cua-driver-mcp": {"command": "python3", "args": ["$here/crates/mh-cua/tests/mock-cua-driver", "mcp"],
+    "env": {"CUA_DRIVER_RS_TELEMETRY_ENABLED": "false", "CUA_DRIVER_RS_UPDATE_CHECK": "false"}},
+  "docs": {"command": "python3", "args": ["$here/scripts/codex_mcp_mock.py"]}}}
+J
+    extra=(--mcp-config $C/mcp.json) ;;
+  esac
   python3 -I "$here/scripts/codex_mock.py" $PORT "$F/$script" $C/mock.jsonl & mp=$!
   sleep 0.7
   (cd $C/ws && "$MH_BIN" exec --base-url http://127.0.0.1:$PORT/v1 --api-key fake --model $model ${extra[@]+"${extra[@]}"} \
-    --codex-home $C/home --workdir $C/ws "Change world to codex in hello.txt" </dev/null) > $C/out.jsonl || true
+    --codex-home $C/home --workdir $C/ws "$prompt" </dev/null) > $C/out.jsonl || true
   kill $mp 2>/dev/null; wait $mp 2>/dev/null || true
   echo "== $v"
   python3 - "$F/codex-$v.jsonl" $C/mock.jsonl "$C" "$here/scripts" <<'PY' || fail=1

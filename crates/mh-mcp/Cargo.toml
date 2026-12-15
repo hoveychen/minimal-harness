@@ -13,3 +13,6 @@ mh-tools = { path = "../mh-tools" }
 # `set_host`: a process-wide source of host servers (mh-cua's Cua Driver) that `session` adds to
 # every conversation. Off in the default builds, so they carry none of it.
 host = []
+# codex: listed output schemas, JSON-RPC error codes, any request (`request_raw`). Only
+# minimal-harness-codex turns it on; the other builds carry none of it.
+raw = []

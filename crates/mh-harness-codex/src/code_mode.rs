@@ -11,6 +11,7 @@
 //! (completed or failed); `notify` items are injected after the step's outputs while a turn runs.
 
 use crate::exec::{self, Exec, TruncationPolicy};
+use crate::mcp;
 use crate::wire;
 use mh_core::json::Json;
 use mh_quickjs::{Js, Ret, State};
@@ -94,6 +95,10 @@ pub struct CodeMode {
     lock: RwLock<()>,
     next_cell: AtomicU64,
     cells: Mutex<HashMap<String, Arc<Cell>>>,
+    servers: Arc<mh_mcp::Servers>,
+    mcp: mcp::Catalog,
+    /// `[global name, kind, ALL_TOOLS description, name in argument errors]` rows, sorted.
+    table: String,
 }
 
 /// What a top-level call produced: the `output` of its `*_call_output` item, the text for the UI,
@@ -250,7 +255,7 @@ pub fn parse_exec_source(input: &str) -> Result<(String, Option<u64>, Option<usi
 
 /// One `### \`name\`` section of the exec description per nested tool, sorted by name:
 /// (name, freeform, description as `ALL_TOOLS` shows it).
-fn tool_table() -> &'static str {
+fn builtin_table() -> &'static str {
     static T: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     T.get_or_init(|| {
         let tools = Json::parse(crate::prompt::CODE_MODE_TOOLS).unwrap_or(Json::Null);
@@ -283,7 +288,7 @@ fn tool_table() -> &'static str {
         flush(&mut cur, &ns, &mut out);
         out.sort_by(|a, b| a.0.cmp(&b.0));
         out.dedup_by(|a, b| a.0 == b.0);
-        let rows: Vec<Json> = out.into_iter().map(|(n, d)| Json::Arr(vec![Json::from(n.as_str()), Json::from(if d.contains("(input: string)") { "c" } else { "f" }), Json::from(d)])).collect();
+        let rows: Vec<Json> = out.into_iter().map(|(n, d)| Json::Arr(vec![Json::from(n.as_str()), Json::from(if d.contains("(input: string)") { "c" } else { "f" }), Json::from(d), Json::from(n.as_str())])).collect();
         Json::Arr(rows).to_string()
     })
 }
@@ -301,10 +306,23 @@ fn opt_str(args: &Json, raw: &str, k: &str) -> Result<Option<String>, String> {
     }
 }
 
-/// `list_mcp_resources` / `list_mcp_resource_templates` / `read_mcp_resource` without servers.
-fn mcp_resource(name: &str, payload: &str) -> Result<Json, String> {
+/// The nested tools' table: the built-in ones plus the session's MCP tools, sorted by name.
+fn tool_table(cat: &mcp::Catalog) -> String {
+    let mut rows = match Json::parse(builtin_table()) {
+        Ok(Json::Arr(r)) => r,
+        _ => Vec::new(),
+    };
+    rows.extend(cat.tools.iter().map(|t| Json::Arr(vec![Json::from(t.js.as_str()), Json::from("f"), Json::from(t.description.as_str()), Json::from(t.shown.as_str())])));
+    rows.sort_by(|a, b| {
+        let n = |r: &Json| r.as_arr().and_then(|r| r.first()).and_then(|n| n.as_str()).unwrap_or("").to_string();
+        n(a).cmp(&n(b))
+    });
+    Json::Arr(rows).to_string()
+}
+
+/// `list_mcp_resources` / `list_mcp_resource_templates` / `read_mcp_resource`.
+fn mcp_resource(servers: &mh_mcp::Servers, name: &str, payload: &str, abort: &AtomicBool) -> Result<Json, String> {
     let args = parse_args(payload)?;
-    let unknown = |s: &str| Err(format!("unknown MCP server '{s}' for the selected environment"));
     if name == "read_mcp_resource" {
         for k in ["server", "uri"] {
             match args.get(k) {
@@ -317,21 +335,19 @@ fn mcp_resource(name: &str, payload: &str) -> Result<Json, String> {
         if server.is_empty() {
             return Err("server must be provided".into());
         }
-        if args.str("uri").unwrap_or("").trim().is_empty() {
+        let uri = args.str("uri").unwrap_or("").trim();
+        if uri.is_empty() {
             return Err("uri must be provided".into());
         }
-        return unknown(server);
+        return mcp::read(servers, server, uri, abort);
     }
     let server = opt_str(&args, payload, "server")?;
     let cursor = opt_str(&args, payload, "cursor")?;
-    if let Some(s) = server {
-        return unknown(&s);
-    }
-    if cursor.is_some() {
+    if server.is_none() && cursor.is_some() {
         return Err("cursor can only be used when a server is specified".into());
     }
     // a JSON string (`CodeModeToolResult::Json(Value::String(..))`)
-    Ok(Json::Str(if name == "list_mcp_resources" { r#"{"resources":[]}"# } else { r#"{"resourceTemplates":[]}"# }.into()))
+    mcp::list(servers, name, server.as_deref(), cursor.as_deref(), abort)
 }
 
 fn sniff(b: &[u8]) -> bool {
@@ -463,7 +479,7 @@ impl mh_quickjs::Host for CellHost {
             9 if !l.exited => self.cell.push(input_image(a, b)),
             // the cell failed with this error text
             10 if !l.exited && l.failed.is_none() => l.failed = Some(a.to_string()),
-            20 => return Ret::Str(tool_table().to_string()),
+            20 => return Ret::Str(self.cm.table.clone()),
             _ => {}
         }
         Ret::Undefined
@@ -471,8 +487,15 @@ impl mh_quickjs::Host for CellHost {
 }
 
 impl CodeMode {
-    pub fn new(exec: Arc<Exec>, cwd: &Path) -> Arc<CodeMode> {
-        Arc::new(CodeMode { exec, cwd: cwd.to_path_buf(), store: Mutex::new(HashMap::new()), notifies: Mutex::new(Vec::new()), active: AtomicBool::new(false), lock: RwLock::new(()), next_cell: AtomicU64::new(1), cells: Mutex::new(HashMap::new()) })
+    pub fn new(exec: Arc<Exec>, cwd: &Path, servers: Arc<mh_mcp::Servers>) -> Arc<CodeMode> {
+        let mcp = mcp::catalog(&servers);
+        let table = tool_table(&mcp);
+        Arc::new(CodeMode { exec, cwd: cwd.to_path_buf(), store: Mutex::new(HashMap::new()), notifies: Mutex::new(Vec::new()), active: AtomicBool::new(false), lock: RwLock::new(()), next_cell: AtomicU64::new(1), cells: Mutex::new(HashMap::new()), servers, mcp, table })
+    }
+
+    /// The `<tools>` fragment naming the deferred MCP namespaces (None without MCP tools).
+    pub fn tools_fragment(&self) -> Option<&str> {
+        self.mcp.fragment.as_deref()
     }
 
     /// Turn start/end: notifications are injected only while a turn runs.
@@ -531,8 +554,15 @@ impl CodeMode {
                 view_image(payload, &self.cwd)
             }
             "clock__curr_time" => Ok(curr_time()),
-            "list_mcp_resources" | "list_mcp_resource_templates" | "read_mcp_resource" => mcp_resource(name, payload),
-            n => Err(format!("unsupported call: {n}")),
+            "list_mcp_resources" | "list_mcp_resource_templates" | "read_mcp_resource" => mcp_resource(&self.servers, name, payload, abort),
+            n => match self.mcp.tools.iter().find(|t| t.js == n) {
+                // MCP tools are not parallel-safe in codex: they run exclusively
+                Some(t) => {
+                    let _g = exclusive();
+                    mcp::call(t, payload, abort)
+                }
+                None => Err(format!("unsupported call: {n}")),
+            },
         }
     }
 
@@ -737,7 +767,7 @@ mod tests {
     fn cm() -> (Arc<CodeMode>, PathBuf) {
         let d = std::env::temp_dir().join(format!("mh-codex-cm-{}", mh_core::util::rand64()));
         std::fs::create_dir_all(&d).unwrap();
-        (CodeMode::new(Arc::new(Exec::new()), &d), d)
+        (CodeMode::new(Arc::new(Exec::new()), &d, mh_mcp::Servers::none()), d)
     }
 
     fn run(c: &Arc<CodeMode>, src: &str) -> String {
