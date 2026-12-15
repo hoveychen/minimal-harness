@@ -334,6 +334,9 @@ mod tests {
         let r = foreground("kill -TERM $$", &d, &a).unwrap();
         assert!(r.starts_with("Output: (empty)\nSignal: 15\n"), "{}", r);
         let r = foreground("nonexistent_cmd_xyz", &d, &a).unwrap();
-        assert!(r.contains("line 3: nonexistent_cmd_xyz: command not found\nExit Code: 127"), "{}", r);
+        // bash reports the error with a line number that depends on how the
+        // wrapper script is laid out and on the bash version (3.2 on macOS says
+        // "line 3", 5.2 on Linux counts differently), so don't pin it.
+        assert!(r.contains(": nonexistent_cmd_xyz: command not found\nExit Code: 127"), "{}", r);
     }
 }

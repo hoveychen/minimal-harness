@@ -90,12 +90,29 @@ struct CertContext {
     store: *const c_void,
 }
 
+/// CERT_CHAIN_PARA. The nesting matters: CERT_ENHKEY_USAGE holds a pointer, so it (and the
+/// CERT_USAGE_MATCH around it) is 8-aligned on 64-bit and `RequestedUsage` starts at offset 8,
+/// not 4 (size 32, not 24). A flattened struct put the count where crypt32 reads the pointer.
 #[repr(C)]
 struct ChainPara {
     size: u32,
-    usage_type: u32,
-    usage_count: u32,
-    usage_ids: *const *const u8,
+    usage: UsageMatch,
+}
+
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(size_of::<ChainPara>() == 32 && std::mem::offset_of!(ChainPara, usage) == 8);
+
+/// CERT_USAGE_MATCH { dwType, CERT_ENHKEY_USAGE { cUsageIdentifier, rgpszUsageIdentifier } }.
+#[repr(C)]
+struct UsageMatch {
+    kind: u32,
+    usage: EnhKeyUsage,
+}
+
+#[repr(C)]
+struct EnhKeyUsage {
+    count: u32,
+    ids: *const *const u8,
 }
 
 #[repr(C)]
@@ -481,7 +498,8 @@ fn verify(s: &Stream) -> io::Result<()> {
         return Err(status_err("certificate query", st));
     }
     let oid = SERVER_AUTH_OID.as_ptr();
-    let para = ChainPara { size: size_of::<ChainPara>() as u32, usage_type: 0 /*AND*/, usage_count: 1, usage_ids: &oid };
+    let usage = UsageMatch { kind: 0 /*USAGE_MATCH_TYPE_AND*/, usage: EnhKeyUsage { count: 1, ids: &oid } };
+    let para = ChainPara { size: size_of::<ChainPara>() as u32, usage };
     let mut chain = null();
     let ok = unsafe { CertGetCertificateChain(null(), cert, null(), (*cert).store, &para, 0, null(), &mut chain) };
     let err = if ok == 0 {
