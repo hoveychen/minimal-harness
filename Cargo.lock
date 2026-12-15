@@ -20,6 +20,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "mh-harness-codex"
+version = "0.1.0"
+dependencies = [
+ "mh-core",
+ "mh-siwc",
+]
+
+[[package]]
 name = "mh-harness-dsh"
 version = "0.1.0"
 dependencies = [
@@ -99,6 +107,16 @@ dependencies = [
  "mh-mcp",
  "mh-provider-gemini",
  "mh-tools",
+]
+
+[[package]]
+name = "minimal-harness-codex"
+version = "0.1.0"
+dependencies = [
+ "mh-core",
+ "mh-harness-codex",
+ "mh-headless",
+ "mh-siwc",
 ]
 
 [[package]]

@@ -1,0 +1,246 @@
+//! `minimal-harness-codex`: the codex-like harness on the Responses API, headless.
+//!
+//! `exec [flags] "prompt"` runs the prompt to completion and prints the event stream on stdout,
+//! one JSON object per line (`mh_core::event`); prompts chain with ` ;; `. Exit status: 0 when
+//! every turn completed, 1 when one failed, 2 on bad usage.
+//! `stdio [flags]`: long-lived JSON-RPC 2.0 session server (`docs/stdio-protocol.md`);
+//! `mcp [flags]`: MCP server (crate `mh-headless`).
+//! `login | accounts | models | refresh | logout`: the ChatGPT plan accounts (`mh_siwc::cli`).
+
+use mh_core::event::Mapper;
+use mh_core::json::Json;
+use mh_core::rpc::Out as RpcOut;
+use mh_core::session::Factory;
+use mh_harness_codex::session::{self, HARNESS};
+use mh_harness_codex::wire::{ApiKey, Backend, ChatGpt};
+use mh_harness_codex::{agent, Agent, Config};
+use mh_headless::Host;
+use std::io::Write;
+use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+
+const NAME: &str = "minimal-harness-codex";
+
+const HELP: &str = "minimal-harness-codex exec [flags] \"prompt\"   (chain prompts with \" ;; \")
+minimal-harness-codex stdio [flags]   long-lived JSON-RPC 2.0 session server on stdin/stdout
+minimal-harness-codex mcp [flags]     MCP server (stdio): tools run, reply
+minimal-harness-codex version
+
+Prints one JSON event per line on stdout (session.started, turn.started, item.*, usage, ..., turn.completed|turn.failed).
+
+Provider:
+  --provider P          openai (API key, default) | chatgpt (your ChatGPT plan)   env MH_PROVIDER
+  --base-url URL        default https://api.openai.com/v1 (openai)               env OPENAI_BASE_URL
+  --api-key KEY                                                                  env OPENAI_API_KEY
+  --account ID          saved ChatGPT account (chatgpt)                          env MH_CHATGPT_ACCOUNT
+  --model M             default gpt-5.5                                          env MH_MODEL
+  --llm-proxy URL       forward proxy for model traffic                          env MH_LLM_PROXY
+  --dump-requests FILE  append every request body (JSONL)                        env MH_DUMP_REQUESTS
+Harness:
+  --workdir DIR         default the current directory                            env MH_WORKDIR
+  --effort E            none|minimal|low|medium|high|xhigh (off=none, max=xhigh); default: the model's   env MH_EFFORT
+  --update-plan         offer the update_plan tool (codex: off by default)
+  --context-window N    override the model's context window (compaction at 90%)  env MH_CONTEXT_WINDOW
+  --codex-home DIR      default ~/.codex (only AGENTS.md is read)                env CODEX_HOME";
+
+struct Opts {
+    chatgpt: bool,
+    base_url: String,
+    api_key: String,
+    account: Option<String>,
+    llm_proxy: Option<String>,
+    dump: Option<String>,
+    cfg: Config,
+}
+
+fn parse(args: &[String]) -> Result<(Opts, String), String> {
+    let mut o = Opts { chatgpt: false, base_url: "https://api.openai.com/v1".into(), api_key: String::new(), account: None, llm_proxy: None, dump: None, cfg: Config::default() };
+    let mut kv: Vec<(String, String)> = Vec::new();
+    for (env, key) in [
+        ("MH_PROVIDER", "provider"),
+        ("OPENAI_BASE_URL", "base_url"),
+        ("OPENAI_API_KEY", "api_key"),
+        ("MH_CHATGPT_ACCOUNT", "account"),
+        ("MH_MODEL", "model"),
+        ("MH_LLM_PROXY", "llm_proxy"),
+        ("MH_DUMP_REQUESTS", "dump_requests"),
+        ("MH_WORKDIR", "workdir"),
+        ("MH_EFFORT", "effort"),
+        ("MH_CONTEXT_WINDOW", "context_window"),
+        ("CODEX_HOME", "codex_home"),
+    ] {
+        if let Ok(v) = std::env::var(env) {
+            kv.push((key.into(), v));
+        }
+    }
+    let mut rest = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let a = &args[i];
+        match a.strip_prefix("--") {
+            Some("update-plan") => o.cfg.update_plan = true,
+            Some("") => {
+                rest.extend(args[i + 1..].iter().cloned());
+                break;
+            }
+            Some(k) => {
+                if let Some((k, v)) = k.split_once('=') {
+                    kv.push((k.replace('-', "_"), v.into()));
+                } else if i + 1 < args.len() {
+                    kv.push((k.replace('-', "_"), args[i + 1].clone()));
+                    i += 1;
+                } else {
+                    return Err(format!("missing value for --{}", k));
+                }
+            }
+            None => rest.push(a.clone()),
+        }
+        i += 1;
+    }
+    let opt = |v: String| if v.is_empty() || v == "none" { None } else { Some(v) };
+    let c = &mut o.cfg;
+    for (k, v) in kv {
+        match k.as_str() {
+            "provider" => {
+                o.chatgpt = match v.as_str() {
+                    "openai" | "api-key" => false,
+                    "chatgpt" => true,
+                    _ => return Err(format!("unknown provider {} (openai | chatgpt)", v)),
+                }
+            }
+            "base_url" => o.base_url = v,
+            "api_key" => o.api_key = v,
+            "account" => o.account = opt(v),
+            "model" => c.model = v,
+            "llm_proxy" => o.llm_proxy = opt(v),
+            "dump_requests" => o.dump = opt(v),
+            "workdir" => c.workdir = PathBuf::from(v),
+            "effort" => {
+                agent::effort_name(&v)?;
+                c.effort = Some(v);
+            }
+            "context_window" => c.context_window = Some(v.parse().map_err(|_| format!("bad context_window: {}", v))?),
+            "codex_home" => c.codex_home = PathBuf::from(v),
+            _ => return Err(format!("unknown option --{}", k.replace('_', "-"))),
+        }
+    }
+    c.workdir = std::fs::canonicalize(&c.workdir).map_err(|e| format!("workdir {}: {}", c.workdir.display(), e))?;
+    Ok((o, rest.join(" ")))
+}
+
+fn backend(o: &Opts) -> Result<Arc<dyn Backend>, String> {
+    if o.chatgpt {
+        let siwc = mh_siwc::cli::open(o.llm_proxy.clone())?;
+        return Ok(Arc::new(ChatGpt { siwc, account: o.account.clone(), dump: o.dump.clone() }));
+    }
+    if o.api_key.is_empty() {
+        return Err("missing OpenAI API key: set OPENAI_API_KEY or --api-key (or --provider chatgpt)".into());
+    }
+    Ok(Arc::new(ApiKey { base_url: o.base_url.clone(), api_key: o.api_key.clone(), proxy: o.llm_proxy.clone(), dump: o.dump.clone() }))
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(c) = args.first() {
+        if mh_siwc::cli::COMMANDS.contains(&c.as_str()) {
+            let proxy = std::env::var("MH_LLM_PROXY").ok().filter(|v| !v.is_empty() && v != "none");
+            std::process::exit(mh_siwc::cli::run(&args, proxy));
+        }
+    }
+    match args.first().map(|s| s.as_str()) {
+        Some("exec") | Some("stdio") | Some("mcp") => {}
+        Some("version") | Some("--version") => {
+            println!("{} {}", NAME, env!("CARGO_PKG_VERSION"));
+            return;
+        }
+        Some("help") | Some("--help") | Some("-h") => {
+            println!("{}\n{}", HELP, mh_siwc::cli::HELP);
+            return;
+        }
+        _ => {
+            eprintln!("{}", HELP);
+            std::process::exit(2);
+        }
+    }
+    let fail = |e: String| -> ! {
+        eprintln!("{}: {}", NAME, e);
+        std::process::exit(2)
+    };
+    let (opts, prompt) = parse(&args[1..]).unwrap_or_else(|e| fail(e));
+    let be = backend(&opts).unwrap_or_else(|e| fail(e));
+    let mode = args[0].as_str();
+    if mode != "exec" {
+        if !prompt.is_empty() {
+            fail(format!("{} takes no prompt (unexpected {:?})", mode, prompt));
+        }
+        let info = Json::obj().with("name", NAME).with("version", env!("CARGO_PKG_VERSION")).with("harness", HARNESS).with("model", opts.cfg.model.as_str());
+        let cfg = opts.cfg;
+        let factory: Arc<Factory> = Arc::new(move |st, sink| session::start(cfg.clone(), be.clone(), st, sink));
+        let host = Host { info, factory };
+        let out = Arc::new(RpcOut::stdout());
+        let input = std::io::stdin().lock();
+        if mode == "mcp" {
+            mh_headless::mcp::serve(host, input, out);
+        } else {
+            mh_headless::stdio::serve(host, input, out);
+        }
+        std::process::exit(0);
+    }
+    if prompt.trim().is_empty() {
+        fail("exec needs a prompt".into());
+    }
+    let ok = exec(opts.cfg, be, &prompt);
+    std::process::exit(if ok { 0 } else { 1 });
+}
+
+struct Out {
+    mapper: Mapper,
+}
+
+impl Out {
+    fn line(&self, j: &Json) {
+        let mut o = std::io::stdout().lock();
+        let _ = writeln!(o, "{}", j.to_string());
+        let _ = o.flush();
+    }
+    fn internal(&mut self, e: &Json) {
+        for j in self.mapper.map(e) {
+            self.line(&j);
+        }
+    }
+    fn flush(&mut self) {
+        for j in self.mapper.flush() {
+            self.line(&j);
+        }
+    }
+}
+
+fn exec(cfg: Config, be: Arc<dyn Backend>, prompt: &str) -> bool {
+    let id = mh_harness_codex::ids::v7();
+    let mut out = Out { mapper: Mapper::new() };
+    out.line(&Json::obj().with("type", "session.started").with("session_id", id.as_str()).with("harness", HARNESS).with("model", cfg.model.as_str()));
+    let mut a = Agent::new(cfg, be, &id);
+    let abort = AtomicBool::new(false);
+    let mut ok = true;
+    for (n, p) in prompt.split(" ;; ").enumerate() {
+        out.line(&Json::obj().with("type", "turn.started").with("turn", n as u64 + 1));
+        let before = a.totals;
+        let r = a.turn(vec![mh_harness_codex::wire::input_text(p)], &abort, &mut |e| out.internal(&e));
+        out.flush();
+        match r {
+            Ok(()) => {
+                let t = a.totals;
+                let usage = Json::obj().with("input_tokens", t.prompt - before.prompt).with("cached_input_tokens", t.cache_hit - before.cache_hit).with("output_tokens", t.output - before.output);
+                out.line(&Json::obj().with("type", "turn.completed").with("usage", usage));
+            }
+            Err(e) => {
+                out.line(&Json::obj().with("type", "turn.failed").with("error", Json::obj().with("message", e)));
+                ok = false;
+                break;
+            }
+        }
+    }
+    a.exec.close();
+    ok
+}

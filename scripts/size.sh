@@ -16,7 +16,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 LIMIT=1048576
-BINS=(minimal-harness-dsh minimal-harness-gemini minimal-harness-agy)
+BINS=(minimal-harness-dsh minimal-harness-gemini minimal-harness-agy minimal-harness-codex)
 TC=${MH_TOOLCHAIN:-nightly}
 targets=(x86_64-unknown-linux-gnu)
 [ "$(uname -s)" = Darwin ] && targets+=(aarch64-apple-darwin)
