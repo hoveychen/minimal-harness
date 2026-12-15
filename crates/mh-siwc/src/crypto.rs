@@ -220,6 +220,13 @@ pub fn rsa_public(sig: &[u8], n_be: &[u8], e_be: &[u8]) -> Result<Vec<u8>, Strin
     if sig.len() != k || e_be.is_empty() || e_be.len() > 8 {
         return Err("bad RSA signature length or exponent".into());
     }
+    modexp(sig, n_be, e_be)
+}
+
+/// x^e mod n for an odd modulus `n_be` without leading zeros (Montgomery
+/// square-and-multiply). Exponent length is unrestricted (tests sign with it).
+pub(crate) fn modexp(sig: &[u8], n_be: &[u8], e_be: &[u8]) -> Result<Vec<u8>, String> {
+    let k = n_be.len();
     let s = (k + 3) / 4;
     let n = limbs(n_be, s);
     let x = limbs(sig, s);

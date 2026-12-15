@@ -18,6 +18,8 @@ pub mod oauth;
 pub mod responses;
 pub mod store;
 pub mod transport;
+#[cfg(test)]
+mod tests;
 
 pub use error::{Error, Result};
 pub use store::{Profile, Store};
