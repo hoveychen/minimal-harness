@@ -34,13 +34,12 @@ Provider:
   --base-url URL        default https://api.openai.com/v1 (openai)               env OPENAI_BASE_URL
   --api-key KEY                                                                  env OPENAI_API_KEY
   --account ID          saved ChatGPT account (chatgpt)                          env MH_CHATGPT_ACCOUNT
-  --model M             default gpt-5.5                                          env MH_MODEL
+  --model M             default gpt-6.3-astra                                    env MH_MODEL
   --llm-proxy URL       forward proxy for model traffic                          env MH_LLM_PROXY
   --dump-requests FILE  append every request body (JSONL)                        env MH_DUMP_REQUESTS
 Harness:
   --workdir DIR         default the current directory                            env MH_WORKDIR
   --effort E            none|minimal|low|medium|high|xhigh (off=none, max=xhigh); default: the model's   env MH_EFFORT
-  --update-plan         offer the update_plan tool (codex: off by default)
   --context-window N    override the model's context window (compaction at 90%)  env MH_CONTEXT_WINDOW
   --codex-home DIR      default ~/.codex (only AGENTS.md is read)                env CODEX_HOME";
 
@@ -79,7 +78,6 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
     while i < args.len() {
         let a = &args[i];
         match a.strip_prefix("--") {
-            Some("update-plan") => o.cfg.update_plan = true,
             Some("") => {
                 rest.extend(args[i + 1..].iter().cloned());
                 break;
@@ -241,6 +239,7 @@ fn exec(cfg: Config, be: Arc<dyn Backend>, prompt: &str) -> bool {
             }
         }
     }
+    a.code_mode.terminate_all();
     a.exec.close();
     ok
 }

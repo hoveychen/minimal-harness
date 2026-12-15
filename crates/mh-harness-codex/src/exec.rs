@@ -93,8 +93,6 @@ const INTERRUPT: &str = "\u{3}";
 const ABORT_POLL: Duration = Duration::from_millis(20);
 /// `allow_login_shell` config default (core/src/config/mod.rs: `unwrap_or(true)`).
 const ALLOW_LOGIN_SHELL: bool = true;
-/// Model truncation policy (models.json: `{"mode":"tokens","limit":10000}`).
-const MODEL_TRUNCATION_POLICY: TruncationPolicy = TruncationPolicy::Tokens(10_000);
 /// `UnifiedExecProcessManager::default()` → `new(DEFAULT_MAX_BACKGROUND_TERMINAL_TIMEOUT_MS)`.
 const MAX_WRITE_STDIN_YIELD_TIME_MS: u64 = if DEFAULT_MAX_BACKGROUND_TERMINAL_TIMEOUT_MS > MIN_EMPTY_YIELD_TIME_MS {
     DEFAULT_MAX_BACKGROUND_TERMINAL_TIMEOUT_MS
@@ -155,17 +153,6 @@ impl TruncationPolicy {
             TruncationPolicy::Tokens(t) => approx_bytes_for_tokens(t),
         }
     }
-    fn mul(self, m: f64) -> Self {
-        match self {
-            TruncationPolicy::Bytes(b) => TruncationPolicy::Bytes((b as f64 * m).ceil() as usize),
-            TruncationPolicy::Tokens(t) => TruncationPolicy::Tokens((t as f64 * m).ceil() as usize),
-        }
-    }
-}
-
-/// Adds the existing 20% allowance for serialization and headers.
-fn with_serialization_allowance(policy: TruncationPolicy) -> TruncationPolicy {
-    policy.mul(1.2)
 }
 
 pub fn approx_token_count(text: &str) -> usize {
@@ -476,15 +463,19 @@ const PARSE_PREFIX: &str = "failed to parse function arguments: ";
 /// serde_json's ` at line 1 column N` for an error on `key`'s value (after the value) or, without a
 /// key, at the end of the object; code mode passes `JSON.stringify` output, compact like ours.
 fn perr(e: String, args: &Json, key: Option<&str>) -> String {
-    let raw = args.to_string();
-    let col = key.and_then(|k| value_end(&raw, k)).unwrap_or(raw.len());
+    perr_raw(e, &args.to_string(), key)
+}
+
+/// [`perr`] on the arguments text as received.
+pub(crate) fn perr_raw(e: String, raw: &str, key: Option<&str>) -> String {
+    let col = key.and_then(|k| value_end(raw, k)).unwrap_or(raw.len());
     format!("{PARSE_PREFIX}{e} at line 1 column {}", raw[..col.min(raw.len())].chars().count())
 }
 
 /// Byte offset just past the value of the top-level `key` in compact JSON.
 fn value_end(raw: &str, key: &str) -> Option<usize> {
     let b = raw.as_bytes();
-    let pat = format!("{}:", Json::Str(key.to_string()));
+    let pat = format!("{}:", Json::Str(key.to_string()).to_string());
     let (mut i, mut depth, mut in_str) = (0usize, 0i32, false);
     let mut start = None;
     while i < b.len() {
@@ -556,15 +547,15 @@ fn unexpected(v: &Json) -> String {
     }
 }
 
-fn invalid_type(v: &Json, exp: &str) -> String {
+pub(crate) fn invalid_type(v: &Json, exp: &str) -> String {
     format!("invalid type: {}, expected {exp}", unexpected(v))
 }
 
-fn as_string(v: &Json) -> Result<String, String> {
+pub(crate) fn as_string(v: &Json) -> Result<String, String> {
     v.as_str().map(str::to_string).ok_or_else(|| invalid_type(v, "a string"))
 }
 
-fn as_bool(v: &Json) -> Result<bool, String> {
+pub(crate) fn as_bool(v: &Json) -> Result<bool, String> {
     v.as_bool().ok_or_else(|| invalid_type(v, "a boolean"))
 }
 
@@ -581,11 +572,11 @@ fn as_int(v: &Json, exp: &str, min: f64, max: f64) -> Result<i128, String> {
     }
 }
 
-fn as_u64(v: &Json) -> Result<u64, String> {
+pub(crate) fn as_u64(v: &Json) -> Result<u64, String> {
     as_int(v, "u64", 0.0, u64::MAX as f64).map(|n| n as u64)
 }
 
-fn as_usize(v: &Json) -> Result<usize, String> {
+pub(crate) fn as_usize(v: &Json) -> Result<usize, String> {
     as_int(v, "usize", 0.0, usize::MAX as f64).map(|n| n as usize)
 }
 
@@ -593,7 +584,7 @@ fn as_i32(v: &Json) -> Result<i32, String> {
     as_int(v, "i32", i32::MIN as f64, i32::MAX as f64).map(|n| n as i32)
 }
 
-fn opt<T>(v: &Json, f: impl Fn(&Json) -> Result<T, String>) -> Result<Option<T>, String> {
+pub(crate) fn opt<T>(v: &Json, f: impl Fn(&Json) -> Result<T, String>) -> Result<Option<T>, String> {
     if matches!(v, Json::Null) {
         Ok(None)
     } else {

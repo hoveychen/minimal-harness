@@ -186,7 +186,7 @@ extern "C" {
     fn localtime_r(t: *const i64, out: *mut Tm) -> *mut Tm;
 }
 
-fn utc_date(secs: i64) -> String {
+pub fn utc_date(secs: i64) -> String {
     // civil_from_days (Howard Hinnant)
     let z = secs.div_euclid(86_400) + 719_468;
     let era = z.div_euclid(146_097);

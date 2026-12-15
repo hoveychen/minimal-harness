@@ -178,7 +178,7 @@ impl Session for CodexSession {
     }
 
     fn info(&self) -> Json {
-        let effort = self.agent.try_lock().map(|a| a.cfg.effort.clone().or(a.model.default_effort.map(String::from)).unwrap_or_default()).unwrap_or_default();
+        let effort = self.agent.try_lock().map(|a| a.cfg.effort.clone().unwrap_or_else(|| a.model.default_effort.to_string())).unwrap_or_default();
         Json::obj().with("session_id", self.id.as_str()).with("harness", HARNESS).with("model", self.model.as_str()).with("workdir", self.workdir.as_str()).with("effort", effort)
     }
 
@@ -224,6 +224,7 @@ impl Session for CodexSession {
     fn close(&self) {
         self.abort.store(true, Ordering::Relaxed);
         if let Ok(a) = self.agent.try_lock() {
+            a.code_mode.terminate_all();
             a.exec.close();
         }
     }
