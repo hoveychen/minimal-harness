@@ -29,7 +29,8 @@ nested tools the script calls through `tools.*`.
 | `tools.rs` | `tools/handlers/send_message_to_user_async.rs`, top-level dispatch |
 | `exec.rs` | unified exec (`core/src/unified_exec/*`, `tools/handlers/unified_exec.rs`): PTY, sessions, yield times, truncation, `code_mode_result` |
 | `apply_patch.rs` | `apply-patch` crate + `tools/handlers/apply_patch.rs` (25 upstream scenarios pass) |
-| `agent.rs` | `session/turn.rs::run_turn`, `compact.rs` (inline auto-compaction) |
+| `agent.rs` | `session/turn.rs::run_turn`, `compact.rs` (inline auto-compaction), `context/world_state/tools.rs` + `tools_budget.rs` (`<tools>` fragment) |
+| `mcp.rs` | MCP servers in code mode: `codex-mcp/src/mcp/mod.rs` + `rmcp_client.rs` (names, namespace description = server instructions), `tools/src/{mcp_tool,json_schema,compaction,types}.rs` (input schema), `code-mode-protocol/src/{description,json_schema_types}.rs` (`ALL_TOOLS` description, TypeScript rendering), `tools/src/tool_output.rs` + `protocol/src/mcp.rs` (results), `core/src/mcp_tool_call.rs` (call errors), `core/src/tools/handlers/mcp_resource.rs` (resources); client: `crates/mh-mcp` (feature `raw`) |
 | `crates/mh-quickjs` | the JavaScript engine: QuickJS 2026-06-04 (Fabrice Bellard, MIT) behind a C shim, in place of codex's V8 |
 
 ## Reproduced (checked by `scripts/compare-codex.sh`, byte for byte after normalization)
@@ -50,6 +51,22 @@ nested tools the script calls through `tools.*`.
   compaction mid-turn: the summary request (compaction prompt without an id), then the rebuilt history
   (new initial context inserted before the last real user message, summary last), then the turn goes
   on — identical.
+- **cm-mcp** (4 requests, prompt "Get the screen size"): two stdio MCP servers, `cua-driver-mcp`
+  (`crates/mh-cua/tests/mock-cua-driver`, with instructions) and `docs`
+  (`scripts/codex_mcp_mock.py`, none), from `[mcp_servers.*]` in codex and `--mcp-config` here. Covered:
+  the `<tools>\nDeferred tool namespaces:` fragment after the permissions text (first line of the
+  instructions, 250 characters, sorted, 4096-byte budget; MCP tools are not in `additional_tools`);
+  `ALL_TOOLS` entries for MCP tools sorted with the built-ins (tool description, namespace
+  description, `exec tool declaration` with the TypeScript signature: comments, enum/const, anyOf +
+  `$ref`, `CallToolResult<…>` from `outputSchema`); results (text, image, `isError`,
+  `structuredContent`, `_meta` dropped); a JSON-RPC error as a `tool call error: …` result; a
+  non-object argument; `list_mcp_resources` / `list_mcp_resource_templates` / `read_mcp_resource` for
+  all servers, one server and an unknown one, with their error texts.
+- **cm-mcp-compact** (4 requests): cm-compact with the two servers — the `<tools>` fragment again in
+  the rebuilt context.
+- Once against the real Cua Driver 0.73.7 (63 tools, not a repo script): the `<tools>` line and
+  every tool's `ALL_TOOLS` description dumped in 11 `exec` cells — 12 of 12 bodies identical; a
+  single dump past 12 000 tokens is cut in history exactly as codex does (`[omitted N text items ...]`).
 - The `stdio` and `mcp` modes driven through the cm-run script send the same 7 bodies (checked once
   with a one-off driver, not a repo script).
 - Normalized by the script: `client_metadata` (dropped, see below), workspace path, date, timezone,
@@ -86,6 +103,14 @@ compaction (drop the oldest item and retry), `write_stdin`, `view_image`, `termi
 - **Not reproduced texts**: pragma JSON syntax errors (serde's message), the error for an unsupported
   `image()` argument shape, `[Code Mode session output limit reached …]` (1 MiB+ per observation),
   `exec cell N already has an active observer`.
+- **MCP**: one connection per server for the whole process (every session and subagent share it);
+  name collisions and names over 128 bytes do not get codex's sha1 suffix (the first tool keeps the
+  name, the other is dropped with a warning); a server whose instructions exceed 32 768 bytes is
+  refused by `mh-mcp` (codex takes it); a tool whose input schema does not parse is skipped; calls
+  time out after `mh-mcp`'s 60 s, not codex's `tool_timeout_sec`; numbers are f64, so `1.0` and `1`
+  render alike in enum literals; the `IntersectSiblings` schema composition (off by default in codex)
+  is not implemented; OAuth, `enabled_tools`/`disabled_tools`, elicitation and approvals of MCP calls
+  are not reproduced. Servers come from `--mcp-config`, not `config.toml`.
 - **Inferred, not read**: `write_stdin` takes the exclusive tool lock (apply_patch too); the
   description of each `ALL_TOOLS` entry (built from the `exec` description's sections, namespace
   description inserted before the declaration — only the names were captured).
@@ -96,7 +121,7 @@ compaction (drop the oldest item and retry), `write_stdin`, `view_image`, `termi
 - **apply_patch**: no unified diff event; no sandbox.
 - **send_message_to_user_async** is shown as a `notice` event.
 - **Only one setting** is reproduced: `danger-full-access` + `approval_policy = never`; no sandbox
-  modes, approvals, MCP servers (the MCP resource tools answer as with none configured), skills,
+  modes, approvals, skills,
   memories, plugins, apps, subagents, goals, plan mode, hooks, `/review`, rollout files,
   `codex resume` (resume is mh's `session/history` → `session/start`: `{thread, items}` — the
   Responses items as sent; code mode cells and stored values do not survive it).

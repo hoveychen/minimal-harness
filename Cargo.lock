@@ -41,6 +41,7 @@ name = "mh-harness-codex"
 version = "0.1.0"
 dependencies = [
  "mh-core",
+ "mh-mcp",
  "mh-quickjs",
  "mh-siwc",
 ]
@@ -141,8 +142,10 @@ name = "minimal-harness-codex"
 version = "0.1.0"
 dependencies = [
  "mh-core",
+ "mh-cua",
  "mh-harness-codex",
  "mh-headless",
+ "mh-mcp",
  "mh-siwc",
 ]
 

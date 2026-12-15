@@ -485,6 +485,8 @@ impl Conn {
             }
             if let Some(e) = m.get("error") {
                 *rpc_error = true;
+                #[cfg(feature = "raw")]
+                RPC_ERROR.with(|r| *r.borrow_mut() = Some(rmcp_error_text(e)));
                 return Err(e.str("message").map(|m| m.to_string()).unwrap_or_else(|| e.to_string()));
             }
             return Ok(m.get("result").cloned().unwrap_or(Json::Null));
@@ -526,6 +528,44 @@ pub struct Tool {
     pub public: String,
     description: String,
     schema: Json,
+    /// The listed `outputSchema` (feature `raw`, for codex's declarations).
+    #[cfg(feature = "raw")]
+    pub output_schema: Option<Json>,
+}
+
+// The JSON-RPC error of the last request on this thread, as rmcp's `ServiceError` shows it.
+#[cfg(feature = "raw")]
+thread_local! {
+    static RPC_ERROR: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// rmcp `ServiceError::McpError` Display: `Mcp error: <code>: <message>` + `(<data>)` when present.
+#[cfg(feature = "raw")]
+fn rmcp_error_text(e: &Json) -> String {
+    let code = e.num("code").map(|c| format!("{}", c as i64)).unwrap_or_else(|| "0".into());
+    let mut s = format!("Mcp error: {}: {}", code, e.str("message").unwrap_or(""));
+    if let Some(d) = e.get("data").filter(|d| !matches!(d, Json::Null)) {
+        s.push_str(&format!("({})", d.to_string()));
+    }
+    s
+}
+
+/// Why a `request_raw` failed.
+#[cfg(feature = "raw")]
+pub enum RawError {
+    /// The server answered with a JSON-RPC error (rmcp's text).
+    Rpc(String),
+    /// Anything else (transport, timeout, abort).
+    Other(String),
+}
+
+#[cfg(feature = "raw")]
+impl RawError {
+    pub fn text(&self) -> &str {
+        match self {
+            RawError::Rpc(s) | RawError::Other(s) => s,
+        }
+    }
 }
 
 /// One connected server.
@@ -568,7 +608,14 @@ impl Mcp {
                     return Err(format!("mcp-client({}): server listed tool {} more than once — invalid tool list", name, Json::Str(raw).to_string()));
                 }
                 let schema = t.get("inputSchema").cloned().unwrap_or_else(|| Json::obj().with("type", "object"));
-                tools.push(Tool { raw, public, description: t.str("description").unwrap_or("").to_string(), schema });
+                tools.push(Tool {
+                    raw,
+                    public,
+                    description: t.str("description").unwrap_or("").to_string(),
+                    schema,
+                    #[cfg(feature = "raw")]
+                    output_schema: t.get("outputSchema").filter(|o| o.is_obj()).cloned(),
+                });
             }
             cursor = r.str("nextCursor").map(|s| s.to_string());
             if cursor.is_none() {
@@ -597,6 +644,23 @@ impl Mcp {
     /// The tool's description and input schema as the server listed them.
     pub fn tool_def(&self, raw: &str) -> Option<(&str, &Json)> {
         self.tools.iter().find(|t| t.raw == raw).map(|t| (t.description.as_str(), &t.schema))
+    }
+
+    /// The server's `instructions` as it sent them (`trim_end`), empty when none.
+    #[cfg(feature = "raw")]
+    pub fn server_instructions(&self) -> &str {
+        let head = format!("### MCP server: {}\n\n", self.name);
+        self.instructions.strip_prefix(head.as_str()).unwrap_or("")
+    }
+
+    /// Any request, its result as the server sent it; a JSON-RPC error answer is told apart.
+    #[cfg(feature = "raw")]
+    pub fn request_raw(&self, method: &str, params: Json, abort: &AtomicBool) -> Result<Json, RawError> {
+        RPC_ERROR.with(|r| *r.borrow_mut() = None);
+        self.rpc(method, params, abort).map_err(|e| match RPC_ERROR.with(|r| r.borrow_mut().take()) {
+            Some(t) => RawError::Rpc(t),
+            None => RawError::Other(e),
+        })
     }
 
     /// One request on the shared connection (made again when it is gone). A JSON-RPC error answer

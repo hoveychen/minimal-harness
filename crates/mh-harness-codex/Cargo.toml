@@ -9,3 +9,4 @@ license.workspace = true
 mh-core = { path = "../mh-core" }
 mh-siwc = { path = "../mh-siwc" }
 mh-quickjs = { path = "../mh-quickjs" }
+mh-mcp = { path = "../mh-mcp", features = ["raw"] }

@@ -53,10 +53,10 @@
     if (s[0] === '1') p[0](JSON.parse(s.slice(1)));
     else p[1](s.slice(1));
   });
-  const call = (name, kind, a) => {
+  const call = (name, kind, a, shown) => {
     let payload;
     if (kind === 'c') {
-      if (typeof a !== 'string') return Promise.reject(`tool \`${name}\` expects a string input`);
+      if (typeof a !== 'string') return Promise.reject(`tool \`${shown}\` expects a string input`);
       payload = a;
     } else {
       let j;
@@ -64,7 +64,7 @@
         try { j = JSON.stringify(a); } catch (e) { return Promise.reject(errText(e)); }
       }
       if (j === undefined) payload = '{}';
-      else if (j[0] !== '{') return Promise.reject(`tool \`${name}\` expects a JSON object for arguments`);
+      else if (j[0] !== '{') return Promise.reject(`tool \`${shown}\` expects a JSON object for arguments`);
       else payload = j;
     }
     return new Promise((res, rej) => {
@@ -73,8 +73,8 @@
   };
   const tools = {};
   const all = [];
-  for (const [name, kind, description] of JSON.parse(H(20))) {
-    tools[name] = (a) => call(name, kind, a);
+  for (const [name, kind, description, shown] of JSON.parse(H(20))) {
+    tools[name] = (a) => call(name, kind, a, shown);
     all.push({ name, description });
   }
   def('tools', tools);

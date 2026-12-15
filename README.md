@@ -84,8 +84,13 @@ minimal-harness-codex login && minimal-harness-codex exec --provider chatgpt --w
 The codex-like harness reads AGENTS.md from `$CODEX_HOME` (default `~/.codex`) and the project, as
 codex does, and nothing else there; it identifies itself as `minimal-harness-codex`, not as codex.
 
-Computer use (optional, outside the 1 MiB budget): build with `--features cua` (dsh, gemini, agy;
-not codex yet) and the harness finds an installed [Cua Driver](https://github.com/trycua/cua)
+It also takes MCP servers (`--mcp-config FILE|URL`, env `MH_MCP_CONFIG`, `{"mcpServers": …}` as the
+other binaries; none by default), shown to the model as codex code mode does: deferred
+`mcp__<server>` namespaces in a `<tools>` list, the tools called from JavaScript through
+`tools.mcp__<server>__<tool>` with TypeScript declarations in `ALL_TOOLS`.
+
+Computer use (optional, outside the 1 MiB budget): build with `--features cua` (dsh, gemini, agy,
+codex) and the harness finds an installed [Cua Driver](https://github.com/trycua/cua)
 (`--cua-driver auto|off|PATH`, env `MH_CUA_DRIVER`) and gives the model its tools, each harness in
 its upstream's MCP form. Details, permissions and the mock: [docs/cua.md](docs/cua.md).
 
@@ -102,7 +107,8 @@ Checks: `scripts/size.sh` (1 MiB budget per binary except `minimal-harness-codex
 `scripts/compare-gemini.sh` (request bodies against captured gemini-cli requests on the same mock
 script), `scripts/compare-agy.sh` (request bodies against captured agy requests, intentional
 differences printed), `scripts/compare-codex.sh` (request bodies against captured `codex exec`
-requests in code mode on the same mock scripts: JavaScript execution, yield + wait, mid-turn compaction).
+requests in code mode on the same mock scripts: JavaScript execution, yield + wait, mid-turn compaction,
+MCP servers).
 
 ## License
 
