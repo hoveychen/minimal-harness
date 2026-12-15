@@ -47,6 +47,14 @@ pub fn declarations(s: &Servers) -> Vec<ToolDef> {
     v
 }
 
+/// Give a new agent the servers of a new `mh_mcp::session` (no configuration of its own: the
+/// host's, i.e. Cua Driver) and declare their tools after the built-in ones.
+pub fn attach(mut a: crate::Agent) -> crate::Agent {
+    a.ctx.mcp = mh_mcp::session("off", None, Vec::new());
+    a.tools.extend(declarations(&a.ctx.mcp));
+    a
+}
+
 /// The server and raw tool name behind declared name `name`.
 pub fn route<'a>(s: &'a Servers, name: &str) -> Option<(&'a Arc<Mcp>, &'a str)> {
     s.list.iter().find_map(|m| m.tools.iter().find(|t| valid_name(&format!("{}_{}", m.name, t.raw)) == name).map(|t| (m, t.raw.as_str())))
