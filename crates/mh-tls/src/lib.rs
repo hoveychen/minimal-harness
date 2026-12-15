@@ -3,6 +3,7 @@
 //!
 //! * macOS: Security.framework SecureTransport (linked).
 //! * Linux: system OpenSSL 3 / 1.1, loaded at runtime with `dlopen`.
+//! * Windows: SChannel (SSPI in secur32.dll), linked.
 //! * Elsewhere: unsupported (`connect` returns `ErrorKind::Unsupported`).
 //!
 //! Read/write timeouts are taken from the `TcpStream` (set them before calling
@@ -19,9 +20,12 @@ mod imp;
 #[path = "linux.rs"]
 mod imp;
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(windows)]
+#[path = "windows.rs"]
+mod imp;
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 mod imp {
-    // TODO: Windows SChannel (InitializeSecurityContextW / EncryptMessage / DecryptMessage).
     use std::io;
     pub enum Stream {}
     pub fn available() -> bool {
