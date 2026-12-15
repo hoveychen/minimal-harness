@@ -30,6 +30,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "mh-headless"
+version = "0.1.0"
+dependencies = [
+ "mh-core",
+]
+
+[[package]]
 name = "mh-mcp"
 version = "0.1.0"
 dependencies = [
@@ -78,6 +85,7 @@ version = "0.1.0"
 dependencies = [
  "mh-core",
  "mh-harness-dsh",
+ "mh-headless",
  "mh-provider",
  "mh-siwc",
  "mh-tools",

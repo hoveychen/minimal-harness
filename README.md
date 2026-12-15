@@ -43,6 +43,15 @@ stdout is JSONL, one event per line (`session.started`, `turn.started`, `item.de
 `subagent.started`, `error`, `turn.completed` / `turn.failed`); see `crates/mh-core/src/event.rs`.
 Chain prompts in one session with ` ;; `. `minimal-harness-dsh help` lists the flags.
 
+Long-lived modes ([docs/stdio-protocol.md](docs/stdio-protocol.md)):
+
+- `minimal-harness-dsh stdio [flags]`: JSON-RPC 2.0 on stdin/stdout — sessions, turns with attachments,
+  interrupt, plan mode and plan review, goals, subagent control, history export and resume; events are
+  the `exec` objects as `event` notifications. What a UI such as dongle-agent drives as a child process.
+- `minimal-harness-dsh mcp [flags]`: an MCP server with the tools `run` (new session, returns once the
+  task and its subagents have settled) and `reply` (continue it), with progress notifications and
+  cancellation. Add it to another agent's MCP config to use the harness as a subagent.
+
 ChatGPT plan (build with `--features chatgpt`): `minimal-harness-dsh login`, then `exec --provider chatgpt …`;
 terms, limits and the request mapping are in [crates/mh-siwc/README.md](crates/mh-siwc/README.md).
 
@@ -54,7 +63,9 @@ Same event stream. Authentication is a Google AI Studio API key; Vertex AI and s
 interface slots only. Google AI Ultra subscribers can claim the monthly Gemini API credit in AI Studio
 and use it through an API key.
 
-Checks: `scripts/size.sh` (1 MiB budget per binary; `FEATURES=chatgpt` for the optional provider),
+Checks: `scripts/size.sh` (1 MiB budget per binary, built with nightly `-Zbuild-std` and
+`panic=immediate-abort`; `MH_TOOLCHAIN=stable` for the plain build; `FEATURES=chatgpt` for the optional provider),
+`scripts/stdio-mock.py` / `scripts/mcp-mock.py` (the `stdio` and `mcp` modes against dongle-agent's mock LLM),
 `scripts/compare-dongle.sh` (request bodies against dongle-agent on the same mock script),
 `scripts/compare-gemini.sh` (request bodies against captured gemini-cli requests on the same mock
 script).

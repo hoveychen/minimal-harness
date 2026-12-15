@@ -4,6 +4,12 @@
 //! one JSON object per line (codex `exec --json` style, see `mh_core::event`). Several prompts can
 //! be chained in one session with ` ;; `. Exit status: 0 when every turn completed, 1 when one
 //! failed (its `turn.failed` line says why), 2 on bad usage.
+//!
+//! `stdio [flags]`: a long-lived JSON-RPC 2.0 session server on stdin/stdout
+//! (`docs/stdio-protocol.md`); `mcp [flags]`: an MCP server whose `run` / `reply` tools hand a task to
+//! the harness (`serve.rs`, crate `mh-headless`).
+
+mod serve;
 
 #[cfg(feature = "chatgpt")]
 mod chatgpt;
@@ -17,9 +23,11 @@ use std::io::Write;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-const HARNESS: &str = "dsh";
+pub(crate) const HARNESS: &str = "dsh";
 
 const HELP: &str = "minimal-harness-dsh exec [flags] \"prompt\"   (chain prompts with \" ;; \")
+minimal-harness-dsh stdio [flags]   long-lived JSON-RPC 2.0 session server on stdin/stdout
+minimal-harness-dsh mcp [flags]     MCP server (stdio): tools run, reply
 minimal-harness-dsh version
 
 Prints one JSON event per line on stdout (session.started, turn.started, item.*, usage, ..., turn.completed|turn.failed).
@@ -38,9 +46,11 @@ Harness:
   --context-window N    default 1000000                             env MH_CONTEXT_WINDOW
   --proxy URL           forward proxy for web_fetch                 env MH_PROXY
   --mcp-config FILE|URL mcpServers JSON (default off)               env MH_MCP_CONFIG
-  --image-budget N      base64 image bytes kept per request         env MH_IMAGE_BUDGET";
+  --image-budget N      base64 image bytes kept per request         env MH_IMAGE_BUDGET
+  --plan                start in plan mode (exec)";
 
-struct Opts {
+pub(crate) struct Opts {
+    plan: bool,
     base_url: String,
     api_key: String,
     model: String,
@@ -54,6 +64,7 @@ struct Opts {
 
 fn parse(args: &[String]) -> Result<(Opts, String), String> {
     let mut o = Opts {
+        plan: false,
         base_url: "https://api.deepseek.com/anthropic".into(),
         api_key: String::new(),
         // with the chatgpt feature the default depends on the provider (set after parsing)
@@ -98,6 +109,7 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
     while i < args.len() {
         let a = &args[i];
         match a.strip_prefix("--") {
+            Some("plan") => o.plan = true,
             Some("") => {
                 rest.extend(args[i + 1..].iter().cloned());
                 break;
@@ -165,7 +177,7 @@ fn main() {
         std::process::exit(code);
     }
     match args.first().map(|s| s.as_str()) {
-        Some("exec") => {}
+        Some("exec") | Some("stdio") | Some("mcp") => {}
         Some("version") | Some("--version") => {
             println!("minimal-harness-dsh {}", env!("CARGO_PKG_VERSION"));
             return;
@@ -188,11 +200,22 @@ fn main() {
             std::process::exit(2);
         }
     };
+    exit_on_signal();
+    let mode = args[0].as_str();
+    if mode != "exec" {
+        if !prompt.is_empty() {
+            eprintln!("minimal-harness-dsh: {} takes no prompt (unexpected {:?})", mode, prompt);
+            std::process::exit(2);
+        }
+        serve::run(mode, opts);
+        mh_tools::jobs::kill_all();
+        mh_tools::attach::cleanup();
+        std::process::exit(0);
+    }
     if prompt.trim().is_empty() {
         eprintln!("minimal-harness-dsh: exec needs a prompt");
         std::process::exit(2);
     }
-    exit_on_signal();
     let ok = exec(opts, &prompt);
     mh_tools::jobs::kill_all();
     std::process::exit(if ok { 0 } else { 1 });
@@ -221,28 +244,35 @@ impl Out {
     }
 }
 
-fn exec(o: Opts, prompt: &str) -> bool {
+/// The provider the flags select.
+pub(crate) fn provider(o: &Opts) -> Result<Arc<dyn Provider>, String> {
     #[cfg(feature = "chatgpt")]
-    let built = chatgpt::build(&o.sel, &o.model, o.llm_proxy.clone(), o.dump.clone());
-    #[cfg(not(feature = "chatgpt"))]
-    let built: Option<Result<Arc<dyn Provider>, String>> = None;
-    let llm: Arc<dyn Provider> = match built {
-        Some(Ok(p)) => p,
-        Some(Err(e)) => {
+    if let Some(p) = chatgpt::build(&o.sel, &o.model, o.llm_proxy.clone(), o.dump.clone()) {
+        return p;
+    }
+    let mut client = Client::new(o.protocol, &o.base_url, &o.api_key, &o.model);
+    client.proxy = o.llm_proxy.clone();
+    client.dump = o.dump.clone();
+    Ok(Arc::new(client))
+}
+
+fn exec(o: Opts, prompt: &str) -> bool {
+    let llm = match provider(&o) {
+        Ok(p) => p,
+        Err(e) => {
             eprintln!("minimal-harness-dsh: {}", e);
             return false;
         }
-        None => {
-            let mut client = Client::new(o.protocol, &o.base_url, &o.api_key, &o.model);
-            client.proxy = o.llm_proxy;
-            client.dump = o.dump;
-            Arc::new(client)
-        }
     };
+    let plan = o.plan;
     let id = mh_harness_dsh::agent::new_session_id();
     let out = Arc::new(Mutex::new(Out { mapper: Mapper::new() }));
     out.lock().unwrap().line(&Json::obj().with("type", "session.started").with("session_id", id.as_str()).with("harness", HARNESS).with("model", llm.model()));
     let mut a = Agent::new(o.cfg, llm, &id);
+    if plan {
+        // before any request: no narration; exec has no one to answer plan reviews
+        a.ctx.plan.set(true, false);
+    }
     for (name, e) in &a.ctx.mcp.failed {
         out.lock().unwrap().line(&Json::obj().with("type", "error").with("message", format!("MCP server {}: {}", name, e)));
     }

@@ -23,7 +23,8 @@
 //! | `system_update` | `system_update` | `plan` |
 //! | `goal_round` | `goal_round` | `text` |
 //! | `plan_review` | `plan_review` | `plan` |
-//! | `subagent.started` | `subagent` | `label`, `fork` |
+//! | `subagent.started` | `subagent` | `parent`, `label`, `fork`, `prompt` |
+//! | `subagent.status` | `busy` of a subagent | `status` (`running` / `idle`) |
 //! | `error` | `error` | `message` (the turn goes on) |
 //! | `turn.completed` | (host) | `usage: {input_tokens, cached_input_tokens, output_tokens}` |
 //! | `turn.failed` | (host) | `error: {message}` |
@@ -133,7 +134,14 @@ impl Mapper {
             "offload" => out.push(tag(Json::obj().with("type", "offload").with("images", n("images")).with("bytes", n("bytes")).with("kept", n("kept")), &agent)),
             "system_update" => out.push(tag(Json::obj().with("type", "system_update").with("plan", n("plan")), &agent)),
             "plan_review" => out.push(tag(Json::obj().with("type", "plan_review").with("plan", n("plan")), &agent)),
-            "subagent" => out.push(tag(Json::obj().with("type", "subagent.started").with("label", s("label")).with("fork", e.get("fork").and_then(|b| b.as_bool()).unwrap_or(false)), &agent)),
+            "subagent" => out.push(tag(Json::obj().with("type", "subagent.started").with("parent", s("parent")).with("label", s("label")).with("fork", e.get("fork").and_then(|b| b.as_bool()).unwrap_or(false)).with("prompt", s("prompt")), &agent)),
+            // the root's busy periods are the host's turns
+            "busy" if !agent.is_empty() => {
+                if e.get("on").and_then(|b| b.as_bool()) == Some(false) {
+                    self.close(&agent, &mut out);
+                }
+                out.push(tag(Json::obj().with("type", "subagent.status").with("status", if e.get("on").and_then(|b| b.as_bool()).unwrap_or(false) { "running" } else { "idle" }), &agent));
+            }
             "error" => {
                 self.close(&agent, &mut out);
                 out.push(tag(Json::obj().with("type", "error").with("message", s("msg")), &agent));

@@ -1,0 +1,9 @@
+[package]
+name = "mh-headless"
+description = "minimal-harness headless servers: the stdio JSON-RPC session protocol and the MCP server, for any harness's mh_core::session::Session"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mh-core = { path = "../mh-core" }

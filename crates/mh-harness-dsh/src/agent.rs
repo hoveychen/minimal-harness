@@ -314,6 +314,20 @@ impl Agent {
         Req { system: &self.system, messages, tools: &self.tools, max_tokens, effort: &self.cfg.effort, session: &self.session_id, purpose, abort }
     }
 
+    /// Resume an exported conversation (dongle `Session::restore`): the runtime-context snapshot
+    /// it already carries is not sent again while unchanged; dsh projects the working directory
+    /// back with no notice (a directory gone by then is handled when the next request is built).
+    pub fn restore(&mut self, history: Vec<Msg>, cwd: Option<&str>) {
+        self.history = history;
+        self.rc_retained = self.history.iter().enumerate().rev().find_map(|(i, m)| match m {
+            Msg::User(t) if t.len() == 1 && t[0].starts_with(RC_HEADER) => Some((i, t[0].clone())),
+            _ => None,
+        });
+        if let Some(d) = cwd.filter(|d| !d.is_empty()) {
+            self.ctx.set_cwd(d.into());
+        }
+    }
+
     /// Run one user turn to completion (until the model stops calling tools).
     pub fn turn(&mut self, text: &str, abort: &AtomicBool, emit: &mut dyn FnMut(Json)) -> Result<(), String> {
         self.turn_with(Msg::User(vec![text.to_string()]), abort, emit)

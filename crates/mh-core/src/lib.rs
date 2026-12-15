@@ -12,6 +12,8 @@ pub mod http;
 pub mod json;
 pub mod msg;
 pub mod provider;
+pub mod rpc;
+pub mod session;
 pub mod util;
 
 pub use json::Json;

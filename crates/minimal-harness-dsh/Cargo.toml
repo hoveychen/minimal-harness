@@ -23,4 +23,5 @@ mh-core = { path = "../mh-core" }
 mh-provider = { path = "../mh-provider", default-features = false }
 mh-tools = { path = "../mh-tools" }
 mh-harness-dsh = { path = "../mh-harness-dsh" }
+mh-headless = { path = "../mh-headless" }
 mh-siwc = { path = "../mh-siwc", optional = true }

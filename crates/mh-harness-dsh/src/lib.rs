@@ -7,8 +7,10 @@ pub mod agent;
 pub mod config;
 pub mod goal;
 pub mod plan;
+pub mod session;
 pub mod skill;
 pub mod subagent;
+pub mod title;
 pub mod tools;
 
 pub use agent::Agent;
