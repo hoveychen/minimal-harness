@@ -1,0 +1,9 @@
+[package]
+name = "mh-siwc"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Sign in with ChatGPT (SIWC) client for minimal-harness: OAuth/PKCE loopback sign-in, dynamic registration, ID-token (RS256) verification, local profiles, refresh, model list and Responses streaming. Zero dependencies; HTTP transport is injected."
+
+[dependencies]
