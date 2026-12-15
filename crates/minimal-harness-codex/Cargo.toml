@@ -1,0 +1,21 @@
+[package]
+name = "minimal-harness-codex"
+description = "minimal-harness with the codex-like harness on the Responses API (OpenAI API key or ChatGPT plan): headless exec, stdio, MCP"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "minimal-harness-codex"
+path = "src/main.rs"
+
+[features]
+default = ["tls"]
+# https:// endpoints without a forward proxy, on the operating system's TLS stack
+tls = ["mh-core/tls"]
+
+[dependencies]
+mh-core = { path = "../mh-core" }
+mh-siwc = { path = "../mh-siwc" }
+mh-headless = { path = "../mh-headless" }
+mh-harness-codex = { path = "../mh-harness-codex" }

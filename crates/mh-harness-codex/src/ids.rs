@@ -141,4 +141,11 @@ mod tests {
         assert!(b > a && a.as_bytes()[14] == b'7', "{} {}", a, b);
         assert_eq!(parse(&a).map(|u| fmt(&u)), Some(a));
     }
+
+    #[test]
+    fn base_instructions_id_matches_capture() {
+        // codex 0.177.4 capture (gpt-5.5, update_plan off): thread 01a27927-…, input[0].id
+        let base = crate::prompt::Model::lookup("gpt-5.5").base_instructions(false);
+        assert_eq!(by_content("msg", "01a27927-79d5-7780-b67f-246909ccbb6f", base.as_bytes()), "msg_49bc6a6f-1c13-5696-8281-edf1e237cb97");
+    }
 }
