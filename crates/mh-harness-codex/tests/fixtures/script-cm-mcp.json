@@ -1,0 +1,45 @@
+{
+ "responses": [
+  [
+   {
+    "type": "custom_tool_call",
+    "id": "ctc_1",
+    "call_id": "call_1",
+    "name": "exec",
+    "input": "const r = await tools.mcp__cua_driver_mcp__get_screen_size({});\ntext(JSON.stringify(r));\ntext(r);\nconst d = await tools.mcp__cua_driver_mcp__get_desktop_state();\ntext(Object.keys(d).join(\",\"));\ntext(d.content.map((c) => c.type + \":\" + Object.keys(c).join(\"/\")).join(\" \"));\nconst c = await tools.mcp__cua_driver_mcp__click({x: 1});\ntext(JSON.stringify(c));\n"
+   }
+  ],
+  [
+   {
+    "type": "custom_tool_call",
+    "id": "ctc_2",
+    "call_id": "call_2",
+    "name": "exec",
+    "input": "for (const t of ALL_TOOLS.filter((t) => t.name.startsWith(\"mcp__\"))) text(t.name + \"\\n\" + t.description);\nconst s = await tools.mcp__docs__search({query: \"intro\", limit: 1});\ntext(JSON.stringify(s));\ntext(JSON.stringify(await tools.mcp__docs__get_item({id: 7})));\ntext(JSON.stringify(await tools.mcp__docs__fail({})));\ntry {\n  await tools.mcp__docs__search(\"intro\");\n} catch (e) {\n  text(\"caught: \" + String(e));\n}\n"
+   }
+  ],
+  [
+   {
+    "type": "custom_tool_call",
+    "id": "ctc_3",
+    "call_id": "call_3",
+    "name": "exec",
+    "input": "text(await tools.list_mcp_resources({}));\ntext(await tools.list_mcp_resources({server: \"docs\"}));\ntext(await tools.list_mcp_resource_templates({}));\ntext(await tools.read_mcp_resource({server: \"docs\", uri: \"docs://guide/intro\"}));\ntry { await tools.read_mcp_resource({server: \"docs\", uri: \"docs://nope\"}); } catch (e) { text(\"caught: \" + String(e)); }\ntry { await tools.list_mcp_resources({server: \"nope\"}); } catch (e) { text(\"caught: \" + String(e)); }\n"
+   }
+  ],
+  [
+   {
+    "type": "message",
+    "role": "assistant",
+    "id": "msg_4",
+    "content": [
+     {
+      "type": "output_text",
+      "text": "The screen is 1512x982.",
+      "annotations": []
+     }
+    ]
+   }
+  ]
+ ]
+}
