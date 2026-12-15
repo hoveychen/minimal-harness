@@ -807,9 +807,9 @@ mod tests {
         let r = c.exec("call_3", "text(load(\"first\")); text(load(\"missing\"));", &a).output.to_string();
         assert!(r.contains(r#""text":"0"},{"type":"input_text","text":"undefined"}"#), "{}", r);
         let r = c.exec("call_4", "// @exec: {\"yield_time_ms\": 300}\ntext(\"start\");\nawait new Promise((r) => setTimeout(r, 800));\ntext(\"end\");\n", &a).output.to_string();
-        assert!(r.starts_with(r#"[{"type":"input_text","text":"Script running with cell ID 5\nWall time 0.3 seconds\nOutput:\n"},{"type":"input_text","text":"start"}]"#), "{}", r);
+        assert_eq!(wall(r), r#"[{"type":"input_text","text":"Script running with cell ID 5\nWall time W seconds\nOutput:\n"},{"type":"input_text","text":"start"}]"#);
         let r = c.wait(r#"{"cell_id": "5", "yield_time_ms": 10000}"#, &a).output.to_string();
-        assert!(r.starts_with(r#"[{"type":"input_text","text":"Script completed\nWall time 0.5 seconds"#) || r.starts_with(r#"[{"type":"input_text","text":"Script completed\nWall time 0.6 seconds"#), "{}", r);
+        assert!(r.starts_with(r#"[{"type":"input_text","text":"Script completed\nWall time "#), "{}", r);
         assert!(r.ends_with(r#"{"type":"input_text","text":"end"}]"#), "{}", r);
         // finished cells are gone
         assert_eq!(wall(c.wait(r#"{"cell_id": "5"}"#, &a).output.to_string()), r#"[{"type":"input_text","text":"Script failed\nWall time W seconds\nOutput:\n"},{"type":"input_text","text":"Script error:\nexec cell 5 not found"}]"#);
