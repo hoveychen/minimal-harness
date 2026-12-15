@@ -1,0 +1,10 @@
+[package]
+name = "mh-harness-codex"
+description = "minimal-harness codex-like harness: openai/codex's prompt, tools (unified exec, apply_patch), loop and compaction on the Responses API"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mh-core = { path = "../mh-core" }
+mh-siwc = { path = "../mh-siwc" }
