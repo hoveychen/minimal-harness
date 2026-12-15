@@ -188,19 +188,19 @@ pub fn contents(messages: &[Msg]) -> Vec<Json> {
             }
             Msg::Tool { .. } => {
                 let mut parts = Vec::new();
-                let mut extra = Vec::new();
                 while let Some(Msg::Tool { id, content: text, is_error, parts: tp }) = messages.get(i) {
                     let name = names.iter().rev().find(|n| &n.0 == id).map(|n| n.1.as_str()).unwrap_or("generic_tool");
                     let resp = if *is_error { Json::obj().with("error", text.as_str()) } else { Json::obj().with("output", text.as_str()) };
-                    parts.push(Json::obj().with("functionResponse", Json::obj().with("id", id.as_str()).with("name", name).with("response", resp)));
-                    for p in tp {
-                        if let Part::Image(im) = p {
-                            extra.push(image_part(im));
-                        }
+                    let mut fr = Json::obj().with("id", id.as_str()).with("name", name).with("response", resp);
+                    // Multimodal function responses (Gemini 3+): binary content rides inside the
+                    // functionResponse (`convertToFunctionResponse`), the output says how many items.
+                    let imgs: Vec<Json> = tp.iter().filter_map(|p| if let Part::Image(im) = p { Some(image_part(im)) } else { None }).collect();
+                    if !imgs.is_empty() {
+                        fr = fr.with("parts", Json::Arr(imgs));
                     }
+                    parts.push(Json::obj().with("functionResponse", fr));
                     i += 1;
                 }
-                parts.extend(extra);
                 out.push(content(parts, "user"));
                 continue;
             }

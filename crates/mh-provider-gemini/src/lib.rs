@@ -131,8 +131,11 @@ impl Client {
     pub fn body(&self, r: &Req) -> Json {
         let cfg = match r.purpose {
             Purpose::Step => self.cfg.with_effort(r.effort),
-            // gemini-cli's compression/aux requests use the `base` alias: temperature 0, topP 1.
-            Purpose::Compaction | Purpose::Aux => wire::GenCfg::base(),
+            // gemini-cli's `chat-compression-*` aliases carry no config of their own; captured
+            // requests show the model's chat config (Gemini 3: chat-base-3, thinking HIGH).
+            Purpose::Compaction => self.cfg.clone(),
+            // Aux requests use the `base` alias: temperature 0, topP 1.
+            Purpose::Aux => wire::GenCfg::base(),
         };
         wire::body(r, &cfg)
     }
