@@ -1,0 +1,6 @@
+minimal-harness reproduces prompts, tool descriptions and behaviour from these projects:
+
+- DeepSeek Harness (dsh), https://github.com/deepseek-ai/deepseek-harness — MIT License
+- OpenAI Codex CLI, https://github.com/openai/codex — Apache License 2.0
+
+Their copyright notices and licence texts apply to the reproduced material.
