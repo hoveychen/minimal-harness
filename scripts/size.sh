@@ -3,28 +3,47 @@
 #   linux x86_64 (the reference target): cargo zigbuild --target x86_64-unknown-linux-gnu
 #   macOS arm64: cargo build --target aarch64-apple-darwin (only on a Mac)
 # Prints bytes per binary and target; exits 1 when any binary is over 1,048,576 bytes.
+#
+# MH_TOOLCHAIN picks the build (default nightly — the budgeted one):
+#   nightly  std rebuilt with the binary (-Zbuild-std, so LTO and opt-level z reach it) and
+#            panic=immediate-abort (no unwinding or panic-message machinery: a panic aborts at once,
+#            without a message). RUSTFLAGS replaces .cargo/config.toml's target rustflags, so
+#            Linux binaries are PIE again here (+9 KB instead of +52 KB with the stock std).
+#            Needs: rustup toolchain install nightly -c rust-src
+#   stable   plain `cargo build --release` (.cargo/config.toml: non-PIE on Linux); over budget
+#            since the stdio/mcp modes, kept buildable for CI.
 # FEATURES=chatgpt scripts/size.sh  builds with extra cargo features.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 LIMIT=1048576
 BINS=(minimal-harness-dsh)
+TC=${MH_TOOLCHAIN:-nightly}
 targets=(x86_64-unknown-linux-gnu)
 [ "$(uname -s)" = Darwin ] && targets+=(aarch64-apple-darwin)
+case "$TC" in
+  nightly)
+    export RUSTFLAGS="-Zunstable-options -Cpanic=immediate-abort"
+    export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-target/nightly}
+    tc=(+nightly); extra=(-Zbuild-std=std,panic_abort) ;;
+  stable) tc=(); extra=() ;;
+  *) echo "MH_TOOLCHAIN must be nightly or stable" >&2; exit 2 ;;
+esac
+out=${CARGO_TARGET_DIR:-target}
 fail=0
 for t in "${targets[@]}"; do
   args=()
   for b in "${BINS[@]}"; do args+=(-p "$b"); done
   [ -n "${FEATURES:-}" ] && args+=(--features "$FEATURES")
   if [ "$t" = x86_64-unknown-linux-gnu ] && [ "$(uname -s)-$(uname -m)" != Linux-x86_64 ]; then
-    cargo zigbuild -q --release --target "$t" "${args[@]}"
+    cargo ${tc[@]+"${tc[@]}"} zigbuild -q --release --target "$t" "${args[@]}" ${extra[@]+"${extra[@]}"}
   else
-    cargo build -q --release --target "$t" "${args[@]}"
+    cargo ${tc[@]+"${tc[@]}"} build -q --release --target "$t" "${args[@]}" ${extra[@]+"${extra[@]}"}
   fi
   for b in "${BINS[@]}"; do
-    f=target/$t/release/$b
+    f=$out/$t/release/$b
     n=$(wc -c <"$f" | tr -d ' ')
     status=ok; [ "$n" -gt "$LIMIT" ] && { status=OVER; fail=1; }
-    printf '%-26s %-28s %9d bytes  %6.1f KiB  %s\n' "$b" "$t" "$n" "$(echo "$n/1024" | bc -l)" "$status"
+    printf '%-26s %-28s %-8s %-10s %9d bytes  %6.1f KiB  %s\n' "$b" "$t" "$TC" "${FEATURES:--}" "$n" "$(echo "$n/1024" | bc -l)" "$status"
   done
 done
 exit $fail

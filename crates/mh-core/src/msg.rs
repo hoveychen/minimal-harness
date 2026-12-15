@@ -41,7 +41,7 @@ pub enum Msg {
     System(String),
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Usage {
     /// Total prompt tokens (cache hit + miss).
     pub prompt: u64,
