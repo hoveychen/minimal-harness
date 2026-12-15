@@ -28,8 +28,11 @@ pub const DEFAULT_EXEC_YIELD_TIME_MS: u64 = 30_000;
 pub const DEFAULT_WAIT_YIELD_TIME_MS: u64 = 10_000;
 /// `DEFAULT_MAX_OUTPUT_TOKENS_PER_EXEC_CALL`.
 pub const DEFAULT_MAX_OUTPUT_TOKENS: usize = 10_000;
-/// Notifications enter history truncated to the model policy (10 000 tokens) plus 20 %.
-const NOTIFY_TOKENS: usize = 12_000;
+/// Tool outputs and notifications enter history truncated to the model policy (10 000 tokens)
+/// plus the 20 % serialization allowance (core/src/context_manager/history.rs
+/// `record_item_with_metadata`, utils/output-truncation `with_serialization_allowance`): an exec
+/// with a larger `max_output_tokens` pragma is still cut to this in the request.
+const HISTORY_TOKENS: usize = 12_000;
 const PRAGMA_PREFIX: &str = "// @exec:";
 const MAX_JS_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
 const POLL: Duration = Duration::from_millis(50);
@@ -210,7 +213,7 @@ fn render(status: &str, items: Vec<Json>, max_tokens: usize, started: Instant) -
     let mut all = Vec::with_capacity(items.len() + 1);
     all.push(wire::input_text(&head));
     all.extend(items);
-    Out { output: Json::Arr(all), text, is_error }
+    Out { output: Json::Arr(truncate_items(all, HISTORY_TOKENS)), text, is_error }
 }
 
 /// `parse_exec_source`: (code without the pragma line, yield_time_ms, max_output_tokens).
@@ -507,7 +510,7 @@ impl CodeMode {
         if !self.active.load(Ordering::SeqCst) || text.trim().is_empty() {
             return;
         }
-        let it = Json::obj().with("type", "custom_tool_call_output").with("id", crate::ids::item("ctco")).with("call_id", call_id).with("name", "exec").with("output", exec::truncate_text(text, TruncationPolicy::Tokens(NOTIFY_TOKENS)));
+        let it = Json::obj().with("type", "custom_tool_call_output").with("id", crate::ids::item("ctco")).with("call_id", call_id).with("name", "exec").with("output", exec::truncate_text(text, TruncationPolicy::Tokens(HISTORY_TOKENS)));
         self.notifies.lock().unwrap_or_else(|e| e.into_inner()).push(it);
     }
 
@@ -866,5 +869,13 @@ mod tests {
         assert_eq!(parse_exec_source("// @exec: {\"yield_time_ms\": 1.5}\nx").unwrap_err(), "exec pragma fields `yield_time_ms` and `max_output_tokens` must be non-negative safe integers: invalid type: floating point `1.5`, expected u64");
         assert_eq!(parse_exec_source("  // @exec: {\"max_output_tokens\": 7}\nx\ny").unwrap(), ("x\ny".to_string(), None, Some(7)));
         assert_eq!(parse_exec_source("// @exec: {}").unwrap_err(), "exec pragma must be followed by JavaScript source on subsequent lines");
+        // A raised pragma budget still meets the 12 000-token history cap: 20 items of 4000 bytes
+        // (1000 tokens) under a 500 000-token render budget keep the header + 11 whole items, cut
+        // the 12th and count the rest as omitted (as codex did with the real Cua Driver).
+        let items = (0..20).map(|_| wire::input_text(&"x".repeat(4000))).collect();
+        let Json::Arr(out) = render("Script completed", items, 500_000, Instant::now()).output else { panic!() };
+        assert_eq!(out.len(), 14);
+        assert!(out[12].str("text").unwrap().contains("tokens truncated"));
+        assert_eq!(out[13].str("text"), Some("[omitted 8 text items ...]"));
     }
 }
