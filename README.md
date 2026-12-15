@@ -28,6 +28,9 @@ Status: early work in progress.
 | `mh-siwc` | ChatGPT plan provider via OpenAI's Sign in with ChatGPT (`chatgpt` feature of the binaries) |
 | `mh-harness-dsh` | the dsh-like harness (prompt, tool list, loop, compaction, subagents, plan, goals, skills) |
 | `minimal-harness-dsh` | binary: dsh-like harness + DeepSeek provider, headless |
+| `mh-provider-gemini` | Gemini API provider (`streamGenerateContent`, AI Studio API key) |
+| `mh-harness-gemini` | the gemini-cli-like harness (prompt, 7 tools, session context, compression); see its `UPSTREAM.md` |
+| `minimal-harness-gemini` | binary: gemini-cli-like harness + Gemini provider, headless |
 
 ## Usage
 
@@ -43,8 +46,18 @@ Chain prompts in one session with ` ;; `. `minimal-harness-dsh help` lists the f
 ChatGPT plan (build with `--features chatgpt`): `minimal-harness-dsh login`, then `exec --provider chatgpt …`;
 terms, limits and the request mapping are in [crates/mh-siwc/README.md](crates/mh-siwc/README.md).
 
-Checks: `scripts/size.sh` (1 MiB budget per binary; `FEATURES=chatgpt` for the optional provider), `scripts/compare-dongle.sh` (request bodies
-against dongle-agent on the same mock script).
+```sh
+GEMINI_API_KEY=... minimal-harness-gemini exec --model gemini-4-neon --workdir . "Fix the failing test"
+```
+
+Same event stream. Authentication is a Google AI Studio API key; Vertex AI and subscription OAuth are
+interface slots only. Google AI Ultra subscribers can claim the monthly Gemini API credit in AI Studio
+and use it through an API key.
+
+Checks: `scripts/size.sh` (1 MiB budget per binary; `FEATURES=chatgpt` for the optional provider),
+`scripts/compare-dongle.sh` (request bodies against dongle-agent on the same mock script),
+`scripts/compare-gemini.sh` (request bodies against captured gemini-cli requests on the same mock
+script).
 
 ## License
 

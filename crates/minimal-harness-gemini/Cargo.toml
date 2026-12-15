@@ -1,0 +1,20 @@
+[package]
+name = "minimal-harness-gemini"
+description = "minimal-harness with the gemini-cli-like harness on the Gemini API: headless exec (JSONL on stdout)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "minimal-harness-gemini"
+path = "src/main.rs"
+
+[features]
+default = ["tls"]
+# https:// endpoints without a forward proxy, on the operating system's TLS stack
+tls = ["mh-core/tls"]
+
+[dependencies]
+mh-core = { path = "../mh-core" }
+mh-provider-gemini = { path = "../mh-provider-gemini" }
+mh-harness-gemini = { path = "../mh-harness-gemini" }

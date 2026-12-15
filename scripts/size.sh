@@ -12,11 +12,11 @@
 #            Needs: rustup toolchain install nightly -c rust-src
 #   stable   plain `cargo build --release` (.cargo/config.toml: non-PIE on Linux); over budget
 #            since the stdio/mcp modes, kept buildable for CI.
-# FEATURES=chatgpt scripts/size.sh  builds with extra cargo features.
+# FEATURES=chatgpt scripts/size.sh  builds with extra cargo features (each binary that declares them).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 LIMIT=1048576
-BINS=(minimal-harness-dsh)
+BINS=(minimal-harness-dsh minimal-harness-gemini)
 TC=${MH_TOOLCHAIN:-nightly}
 targets=(x86_64-unknown-linux-gnu)
 [ "$(uname -s)" = Darwin ] && targets+=(aarch64-apple-darwin)
@@ -31,15 +31,18 @@ esac
 out=${CARGO_TARGET_DIR:-target}
 fail=0
 for t in "${targets[@]}"; do
-  args=()
-  for b in "${BINS[@]}"; do args+=(-p "$b"); done
-  [ -n "${FEATURES:-}" ] && args+=(--features "$FEATURES")
-  if [ "$t" = x86_64-unknown-linux-gnu ] && [ "$(uname -s)-$(uname -m)" != Linux-x86_64 ]; then
-    cargo ${tc[@]+"${tc[@]}"} zigbuild -q --release --target "$t" "${args[@]}" ${extra[@]+"${extra[@]}"}
-  else
-    cargo ${tc[@]+"${tc[@]}"} build -q --release --target "$t" "${args[@]}" ${extra[@]+"${extra[@]}"}
-  fi
   for b in "${BINS[@]}"; do
+    # One build per binary, so features of one package never unify into another's dependencies;
+    # FEATURES entries go only to the packages that declare them.
+    args=(-p "$b")
+    for f in ${FEATURES:+${FEATURES//,/ }}; do
+      grep -q "^$f *=" "crates/$b/Cargo.toml" && args+=(--features "$f")
+    done
+    if [ "$t" = x86_64-unknown-linux-gnu ] && [ "$(uname -s)-$(uname -m)" != Linux-x86_64 ]; then
+      cargo ${tc[@]+"${tc[@]}"} zigbuild -q --release --target "$t" "${args[@]}" ${extra[@]+"${extra[@]}"}
+    else
+      cargo ${tc[@]+"${tc[@]}"} build -q --release --target "$t" "${args[@]}" ${extra[@]+"${extra[@]}"}
+    fi
     f=$out/$t/release/$b
     n=$(wc -c <"$f" | tr -d ' ')
     status=ok; [ "$n" -gt "$LIMIT" ] && { status=OVER; fail=1; }
