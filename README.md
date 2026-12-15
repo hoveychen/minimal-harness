@@ -111,8 +111,8 @@ working directory with your user's permissions, as its upstream does in full-acc
 where that is acceptable (a container or a throwaway checkout if in doubt).
 
 The agent works in the directory until it is done, then the program exits: 0 on success, 1 when the
-turn failed (e.g. a rejected key — the reason is in `turn.failed`), 2 for bad usage. Chain several
-prompts in one session with ` ;; `.
+turn failed (e.g. a rejected key — the reason is in `turn.failed`), 2 for bad usage (including no
+API key set, reported on stderr before any request). Chain several prompts in one session with ` ;; `.
 
 stdout is JSONL, one event per line. A real run (against a mock model; `item.delta` streaming lines
 removed and the long tool output shortened):

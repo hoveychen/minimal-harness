@@ -230,7 +230,14 @@ fn main() {
         eprintln!("minimal-harness-dsh: exec needs a prompt");
         std::process::exit(2);
     }
-    let ok = exec(opts, &prompt);
+    let llm = match provider(&opts) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("minimal-harness-dsh: {}", e);
+            std::process::exit(2);
+        }
+    };
+    let ok = exec(opts, llm, &prompt);
     mh_tools::jobs::kill_all();
     std::process::exit(if ok { 0 } else { 1 });
 }
@@ -258,11 +265,19 @@ impl Out {
     }
 }
 
-/// The provider the flags select.
+#[cfg(feature = "chatgpt")]
+const MISSING_KEY: &str = "missing DeepSeek API key: set DEEPSEEK_API_KEY or --api-key (or --provider chatgpt)";
+#[cfg(not(feature = "chatgpt"))]
+const MISSING_KEY: &str = "missing DeepSeek API key: set DEEPSEEK_API_KEY or --api-key";
+
+/// The provider the flags select (checked before any request: a missing key is a usage error).
 pub(crate) fn provider(o: &Opts) -> Result<Arc<dyn Provider>, String> {
     #[cfg(feature = "chatgpt")]
     if let Some(p) = chatgpt::build(&o.sel, &o.model, o.llm_proxy.clone(), o.dump.clone()) {
         return p;
+    }
+    if o.api_key.is_empty() {
+        return Err(MISSING_KEY.into());
     }
     let mut client = Client::new(o.protocol, &o.base_url, &o.api_key, &o.model);
     client.proxy = o.llm_proxy.clone();
@@ -270,14 +285,7 @@ pub(crate) fn provider(o: &Opts) -> Result<Arc<dyn Provider>, String> {
     Ok(Arc::new(client))
 }
 
-fn exec(o: Opts, prompt: &str) -> bool {
-    let llm = match provider(&o) {
-        Ok(p) => p,
-        Err(e) => {
-            eprintln!("minimal-harness-dsh: {}", e);
-            return false;
-        }
-    };
+fn exec(o: Opts, llm: Arc<dyn Provider>, prompt: &str) -> bool {
     let plan = o.plan;
     let id = mh_harness_dsh::agent::new_session_id();
     let out = Arc::new(Mutex::new(Out { mapper: Mapper::new() }));

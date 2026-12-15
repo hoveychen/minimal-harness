@@ -1,6 +1,6 @@
 # Headless protocols: `stdio` and `mcp`
 
-A harness binary has three headless modes:
+A harness binary has up to three headless modes (`minimal-harness-gemini` has `exec` only):
 
 | mode | for | shape |
 |---|---|---|
@@ -9,9 +9,9 @@ A harness binary has three headless modes:
 | `mcp [flags]` | another agent that uses the harness as its subagent | MCP server on stdin/stdout |
 
 `stdio` and `mcp` are implemented once in `crates/mh-headless` over the harness-agnostic
-`mh_core::session::Session` trait; `minimal-harness-dsh` serves both. Flags are the `exec` flags
-(`--workdir`, `--effort`, `--model`, `--plan`, …; with the `chatgpt` feature `--provider`, `--account`)
-and give the defaults for every session the process opens. Diagnostics go to stderr; stdout carries
+`mh_core::session::Session` trait; `minimal-harness-dsh`, `minimal-harness-codex` and
+`minimal-harness-agy` serve both. Flags are the `exec` flags (`--workdir`, `--effort`, `--model`,
+`--plan`, …; `--provider`, `--account` on codex, and on dsh with the `chatgpt` feature) and give the defaults for every session the process opens. Diagnostics go to stderr; stdout carries
 protocol messages only.
 
 Computer use: a binary built with the `cua` feature takes `--cua-driver auto|off|PATH`; a host that
@@ -67,9 +67,11 @@ method below; with more than one it is required (`-32602` otherwise).
 | `question/answer` | `session_id?`, `id` (of the `question` event), `answers`: one array of chosen option strings per question, in order (an empty array skips a question) | `{ok}`: false when no such question is open. `-32005` for harnesses without questions (only the agy-like harness asks: `ask_question`) |
 | `shutdown` | — | `{ok: true}`; then the server closes every session and exits 0. EOF on stdin does the same |
 
-`effort`: `off` / `low` / `high` / `max`. `interactive: false` makes the session refuse
+`effort`: the harness's own values — dsh `off` / `low` / `high` / `max`; agy `off` / `minimal` / `low` /
+`medium` / `high` / `xhigh` / `max`; codex `none` / `minimal` / `low` / `medium` / `high` / `xhigh` (and
+`off`, `max`). `interactive: false` makes the session refuse
 `exit_plan_mode` as `exec` does (no human to review a plan). `title: true` generates a title from the
-first message (`title` event). `plan: true` starts in plan mode.
+first message (`title` event; dsh only, the others ignore it). `plan: true` starts in plan mode.
 
 ### Errors
 
@@ -80,12 +82,14 @@ first message (`title` event). `plan: true` starts in plan mode.
 | `-32002` NO_SESSION | unknown `session_id` |
 | `-32003` NOT_FOUND | unknown agent |
 | `-32004` REJECTED | refused: empty message, bad attachment, unknown effort, goal action not possible, session id already open |
-| `-32005` UNSUPPORTED | the harness has no such feature (plan mode, goals, subagents) |
+| `-32005` UNSUPPORTED | the harness has no such feature (plan mode and goals: dsh only; subagents: dsh and agy; questions: agy only) |
 
 ### Events
 
 Every notification is `{"method": "event", "params": {…, "session_id"}}`. `params` are the objects
-`exec` prints (see the table in `crates/mh-core/src/event.rs`), plus the session-level ones:
+`exec` prints (see the table in `crates/mh-core/src/event.rs`), plus the session-level ones. `exec`
+prints one `turn.started` / `turn.completed` per prompt and leaves out `reason`, `settled`, `state` and
+the `turn` of `turn.completed` / `turn.failed`; here every busy period has its own:
 
 | `type` | fields | when |
 |---|---|---|
