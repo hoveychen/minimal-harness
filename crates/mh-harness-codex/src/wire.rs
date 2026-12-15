@@ -113,10 +113,6 @@ impl Backend for ApiKey {
     }
 }
 
-/// The namespace the plan route groups the tools in.
-pub const NAMESPACE: &str = "functions";
-const NAMESPACE_DESC: &str = "Tools of the local coding agent; they run on the user's machine.";
-
 /// ChatGPT plan (Sign in with ChatGPT).
 pub struct ChatGpt {
     pub siwc: mh_siwc::Siwc,
@@ -124,25 +120,14 @@ pub struct ChatGpt {
     pub dump: Option<String>,
 }
 
-/// The body for the plan route: tools grouped in one namespace ("Group function/custom tools in
-/// namespaces or supply them through additional_tools input items"), fields the preview rejects
-/// dropped (`responses::request_body`'s list).
+/// The body for the plan route: fields the preview rejects dropped (`responses::request_body`'s
+/// list). Code mode sends no `tools` (they travel in the `additional_tools` input item).
 pub fn chatgpt_body(body: &Json) -> Json {
     const UNSUPPORTED: &[&str] = &["background", "conversation", "max_output_tokens", "max_tool_calls", "metadata", "moderation", "prompt", "prompt_cache_retention", "safety_identifier", "temperature", "top_logprobs", "top_p", "truncation", "user", "previous_response_id", "client_metadata", "service_tier"];
     let mut out = Json::obj();
     if let Json::Obj(m) = body {
         for (k, v) in m {
-            if UNSUPPORTED.contains(&k.as_str()) {
-                continue;
-            }
-            if k == "tools" {
-                let tools = v.as_arr().cloned().unwrap_or_default();
-                if tools.is_empty() {
-                    continue;
-                }
-                let ns = Json::obj().with("type", "namespace").with("name", NAMESPACE).with("description", NAMESPACE_DESC).with("tools", Json::Arr(tools));
-                out.set(k, Json::Arr(vec![ns]));
-            } else {
+            if !UNSUPPORTED.contains(&k.as_str()) {
                 out.set(k, v.clone());
             }
         }
@@ -273,15 +258,14 @@ pub fn message_text(it: &Json) -> Option<String> {
 /// Request parameters beyond the input.
 pub struct Params<'a> {
     pub model: &'a str,
-    pub tools: &'a Json,
     pub effort: Option<&'a str>,
-    pub summary: Option<&'a str>,
-    pub verbosity: Option<&'a str>,
+    pub verbosity: &'a str,
     pub prompt_cache_key: &'a str,
     pub is_openai: bool,
 }
 
-/// The request body for `input` (already including the base-instructions prefix).
+/// The request body (code mode: no `tools`, sequential tool calls, `reasoning.context`
+/// `all_turns`).
 pub fn body(p: &Params, input: &[Json]) -> Json {
     let input: Vec<Json> = if p.is_openai {
         input.to_vec()
@@ -303,18 +287,18 @@ pub fn body(p: &Params, input: &[Json]) -> Json {
     if let Some(e) = p.effort {
         reasoning.set("effort", e);
     }
-    if let Some(s) = p.summary {
-        reasoning.set("summary", s);
-    }
-    let mut b = Json::obj().with("model", p.model).with("stream", true).with("input", Json::Arr(input));
-    if p.tools.as_arr().map(|a| !a.is_empty()).unwrap_or(false) {
-        b.set("tools", p.tools.clone());
-    }
-    b = b.with("tool_choice", "auto").with("parallel_tool_calls", true).with("reasoning", reasoning).with("store", false).with("include", Json::Arr(vec![Json::from("reasoning.encrypted_content")])).with("prompt_cache_key", p.prompt_cache_key);
-    if let Some(v) = p.verbosity {
-        b.set("text", Json::obj().with("verbosity", v));
-    }
-    b
+    reasoning.set("context", "all_turns");
+    Json::obj()
+        .with("model", p.model)
+        .with("stream", true)
+        .with("input", Json::Arr(input))
+        .with("tool_choice", "auto")
+        .with("parallel_tool_calls", false)
+        .with("reasoning", reasoning)
+        .with("store", false)
+        .with("include", Json::Arr(vec![Json::from("reasoning.encrypted_content")]))
+        .with("prompt_cache_key", p.prompt_cache_key)
+        .with("text", Json::obj().with("verbosity", p.verbosity))
 }
 
 #[cfg(test)]
@@ -335,7 +319,7 @@ mod tests {
 
     #[test]
     fn plan_route_body() {
-        let b = Json::parse(r#"{"model":"m","stream":true,"input":[],"tools":[{"type":"function","name":"a"},{"type":"custom","name":"b"}],"store":false,"client_metadata":{}}"#).unwrap();
-        assert_eq!(chatgpt_body(&b).to_string(), format!(r#"{{"model":"m","stream":true,"input":[],"tools":[{{"type":"namespace","name":"functions","description":"{}","tools":[{{"type":"function","name":"a"}},{{"type":"custom","name":"b"}}]}}],"store":false}}"#, NAMESPACE_DESC));
+        let b = Json::parse(r#"{"model":"m","stream":true,"input":[],"store":false,"client_metadata":{},"temperature":1}"#).unwrap();
+        assert_eq!(chatgpt_body(&b).to_string(), r#"{"model":"m","stream":true,"input":[],"store":false}"#);
     }
 }

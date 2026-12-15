@@ -1,13 +1,14 @@
-//! The sampling loop (codex `core/src/session/turn.rs::run_turn` on the classic path) and inline
+//! The sampling loop (codex `core/src/session/turn.rs::run_turn`, code mode) and inline
 //! auto-compaction (`core/src/compact.rs`).
 //!
 //! History is the list of Responses items codex records. A new thread starts with its initial
-//! context (the `<permissions instructions>` developer message, then one user message with the
-//! AGENTS.md fragment and `<environment_context>`); every request sends the base instructions as a
-//! developer message (content-addressed id) in front of the history. A step streams one response,
-//! records its output items, runs the tool calls in order and appends their outputs; a step
-//! without calls ends the turn.
+//! context: the `additional_tools` item (the code mode tools), the base instructions and the
+//! `<permissions instructions>` as developer messages, then one user message with the AGENTS.md
+//! fragment and `<environment_context>`. A step streams one response, records its output items,
+//! runs the tool calls in order, appends their outputs and then the `notify` items the scripts
+//! produced; a step without calls or notifications ends the turn.
 
+use crate::code_mode::CodeMode;
 use crate::exec::{self, Exec, TruncationPolicy};
 use crate::prompt::{self, Model};
 use crate::tools;
@@ -31,7 +32,6 @@ pub struct Config {
     pub model: String,
     /// None: the model's default.
     pub effort: Option<String>,
-    pub update_plan: bool,
     /// `$CODEX_HOME` (only AGENTS.md / AGENTS.override.md are read).
     pub codex_home: PathBuf,
     /// Override the model's context window (auto-compaction at 90 %).
@@ -41,7 +41,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Config {
         let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-        Config { workdir: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")), model: "gpt-5.5".into(), effort: None, update_plan: false, codex_home: home.join(".codex"), context_window: None }
+        Config { workdir: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")), model: prompt::DEFAULT_MODEL.into(), effort: None, codex_home: home.join(".codex"), context_window: None }
     }
 }
 
@@ -69,12 +69,11 @@ pub struct Agent {
     pub cfg: Config,
     pub model: Model,
     pub backend: Arc<dyn Backend>,
-    /// Thread id (uuid v7): `prompt_cache_key` and the base-instructions id namespace.
+    /// Thread id (uuid v7): `prompt_cache_key`.
     pub thread: String,
-    pub base: String,
-    pub tools: Json,
     pub history: Vec<Json>,
-    pub exec: Exec,
+    pub exec: Arc<Exec>,
+    pub code_mode: Arc<CodeMode>,
     pub totals: Usage,
     /// Total tokens (input + output) of the last response: the auto-compaction trigger.
     pub last_total: u64,
@@ -105,14 +104,20 @@ impl Agent {
         if let Some(w) = cfg.context_window {
             model.context_window = w;
         }
-        let base = model.base_instructions(cfg.update_plan);
-        let tools = tools::declarations(cfg.update_plan, model.apply_patch);
-        Agent { cfg, model, backend, thread: thread.into(), base, tools, history: Vec::new(), exec: Exec::new(), totals: Usage::default(), last_total: 0 }
+        let exec = Arc::new(Exec::new());
+        let code_mode = CodeMode::new(exec.clone(), &cfg.workdir);
+        Agent { cfg, model, backend, thread: thread.into(), history: Vec::new(), exec, code_mode, totals: Usage::default(), last_total: 0 }
     }
 
-    /// The permissions message and the contextual user message (`build_initial_context`).
+    /// `build_initial_context`: the code mode tools, the base instructions, the permissions
+    /// message and the contextual user message.
     pub fn initial_context(&self) -> Vec<Json> {
-        let mut out = vec![wire::message(&crate::ids::item("msg"), "developer", vec![wire::input_text(prompt::PERMISSIONS.trim_end_matches('\n'))])];
+        let tools = Json::parse(prompt::CODE_MODE_TOOLS).unwrap_or(Json::Arr(vec![]));
+        let mut out = vec![
+            Json::obj().with("type", "additional_tools").with("id", crate::ids::item("at")).with("role", "developer").with("tools", tools),
+            wire::message(&crate::ids::item("msg"), "developer", vec![wire::input_text(self.model.instructions)]),
+            wire::message(&crate::ids::item("msg"), "developer", vec![wire::input_text(prompt::PERMISSIONS.trim_end_matches('\n'))]),
+        ];
         let mut parts = Vec::new();
         if let Some(a) = prompt::agents_md(&self.cfg.workdir, &self.cfg.codex_home) {
             parts.push(wire::input_text(&a));
@@ -127,21 +132,16 @@ impl Agent {
     fn effort(&self) -> Option<String> {
         match &self.cfg.effort {
             Some(e) => effort_name(e).ok().map(String::from),
-            None => self.model.default_effort.map(String::from),
+            None => Some(self.model.default_effort.to_string()),
         }
     }
 
-    fn base_message(&self) -> Json {
-        wire::message(&crate::ids::by_content("msg", &self.thread, self.base.as_bytes()), "developer", vec![wire::input_text(&self.base)])
-    }
-
     fn body(&self, extra: &[Json]) -> Json {
-        let mut input = Vec::with_capacity(self.history.len() + 1 + extra.len());
-        input.push(self.base_message());
+        let mut input = Vec::with_capacity(self.history.len() + extra.len());
         input.extend(self.history.iter().cloned());
         input.extend(extra.iter().cloned());
         let effort = self.effort();
-        let p = Params { model: &self.model.slug, tools: &self.tools, effort: effort.as_deref(), summary: self.model.default_summary, verbosity: self.model.verbosity, prompt_cache_key: &self.thread, is_openai: self.backend.is_openai() };
+        let p = Params { model: &self.model.slug, effort: effort.as_deref(), verbosity: self.model.verbosity, prompt_cache_key: &self.thread, is_openai: self.backend.is_openai() };
         wire::body(&p, &input)
     }
 
@@ -213,6 +213,16 @@ impl Agent {
 
     /// One user turn: `content` is the user message's content items.
     pub fn turn(&mut self, content: Vec<Json>, abort: &AtomicBool, emit: &mut dyn FnMut(Json)) -> Result<(), String> {
+        self.code_mode.set_active(true);
+        let r = self.run_turn(content, abort, emit);
+        self.code_mode.set_active(false);
+        if abort.load(Ordering::Relaxed) {
+            self.code_mode.terminate_all();
+        }
+        r
+    }
+
+    fn run_turn(&mut self, content: Vec<Json>, abort: &AtomicBool, emit: &mut dyn FnMut(Json)) -> Result<(), String> {
         if self.history.is_empty() {
             let ctx = self.initial_context();
             self.history.extend(ctx);
@@ -228,24 +238,23 @@ impl Agent {
             let items = self.sample(&body, abort, emit, false).map_err(|f| if f.aborted { mh_core::msg::ABORTED.to_string() } else { f.msg })?;
             let calls: Vec<tools::Call> = items.iter().filter_map(tools::Call::from_item).collect();
             self.history.extend(items);
-            if calls.is_empty() {
-                return Ok(());
-            }
-            // codex runs calls in parallel and records outputs in call order; we run them in order.
-            for c in calls {
+            // parallel_tool_calls is off: calls run in order
+            for c in &calls {
                 emit(Json::obj().with("t", "tool_call").with("id", c.call_id.as_str()).with("name", c.name.as_str()).with("args", c.payload.as_str()));
                 let out = if abort.load(Ordering::Relaxed) {
-                    tools::Out { output: Json::Str("aborted by user".into()), text: "aborted by user".into(), is_error: true, todos: None }
+                    crate::code_mode::Out::text("aborted by user".into(), true)
                 } else {
-                    let ctx = tools::Ctx { exec: &self.exec, cwd: &self.cfg.workdir, update_plan: self.cfg.update_plan, apply_patch: self.model.apply_patch };
-                    tools::run(&ctx, &c, abort)
+                    tools::run(&self.code_mode, c, abort, &mut |m| emit(Json::obj().with("t", "notice").with("text", m)))
                 };
-                if let Some(t) = &out.todos {
-                    emit(Json::obj().with("t", "todos").with("todos", t.clone()));
-                }
                 emit(Json::obj().with("t", "tool_result").with("id", c.call_id.as_str()).with("content", out.text.as_str()).with("is_error", out.is_error));
                 self.history.push(wire::tool_output(c.custom, &c.call_id, out.output));
             }
+            // `notify` output is pending input: recorded after the step, and it asks for a follow-up
+            let notes = self.code_mode.take_notifies();
+            if calls.is_empty() && notes.is_empty() {
+                return Ok(());
+            }
+            self.history.extend(notes);
             // mid-turn auto-compaction when the limit is reached and the model wants a follow-up
             self.maybe_compact(abort, emit)?;
         }
@@ -261,7 +270,8 @@ impl Agent {
     /// Inline compaction (`run_inline_auto_compact_task`): ask for a summary, rebuild the history.
     pub fn compact(&mut self, abort: &AtomicBool, emit: &mut dyn FnMut(Json)) -> Result<(), String> {
         let before = self.last_total;
-        let prompt_msg = wire::message(&crate::ids::item("msg"), "user", vec![wire::input_text(prompt::SUMMARIZATION_PROMPT)]);
+        // the compaction prompt carries no id
+        let prompt_msg = Json::obj().with("type", "message").with("role", "user").with("content", Json::Arr(vec![wire::input_text(prompt::SUMMARIZATION_PROMPT)]));
         let mut dropped = 0usize;
         let items = loop {
             let body = self.body(std::slice::from_ref(&prompt_msg));

@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Build every harness binary in release and check the 1 MiB budget (acceptance 3).
+# minimal-harness-codex has no budget: code mode embeds a JavaScript engine (QuickJS); its size is
+# reported, never failed.
 #   linux x86_64 (the reference target): cargo zigbuild --target x86_64-unknown-linux-gnu
 #   macOS arm64: cargo build --target aarch64-apple-darwin (only on a Mac)
 # Prints bytes per binary and target; exits 1 when any binary is over 1,048,576 bytes.
@@ -45,7 +47,9 @@ for t in "${targets[@]}"; do
     fi
     f=$out/$t/release/$b
     n=$(wc -c <"$f" | tr -d ' ')
-    status=ok; [ "$n" -gt "$LIMIT" ] && { status=OVER; fail=1; }
+    status=ok
+    if [ "$b" = minimal-harness-codex ]; then status="no budget (QuickJS)"
+    elif [ "$n" -gt "$LIMIT" ]; then status=OVER; fail=1; fi
     printf '%-26s %-28s %-8s %-10s %9d bytes  %6.1f KiB  %s\n' "$b" "$t" "$TC" "${FEATURES:--}" "$n" "$(echo "$n/1024" | bc -l)" "$status"
   done
 done

@@ -34,7 +34,8 @@ Status: early work in progress.
 | `minimal-harness-gemini` | binary: gemini-cli-like harness + Gemini provider, headless |
 | `mh-harness-agy` | the agy-like harness (Antigravity CLI 1.5.12's prompt, 13 tools, message wrapping, checkpoint compaction, subagents); see its `UPSTREAM.md` |
 | `minimal-harness-agy` | binary: agy-like harness + Gemini provider (public API key), headless: `exec`, `stdio`, `mcp` |
-| `mh-harness-codex` | the codex-like harness (openai/codex rust-v0.177.4: base instructions, permissions + environment context, AGENTS.md, unified exec, freeform apply_patch, view_image, optional update_plan, inline compaction) on the Responses API; see its `UPSTREAM.md` |
+| `mh-quickjs` | QuickJS (Bellard, 2026-06-04, MIT) behind a narrow C shim: the JavaScript engine of the codex-like code mode |
+| `mh-harness-codex` | the codex-like harness in code mode (openai/codex rust-v0.177.4, default model gpt-6.3-astra: `additional_tools` with JavaScript `exec` / `wait` / `send_message_to_user_async`, nested unified exec, apply_patch, view_image, clock and MCP resource tools, base instructions, permissions + environment context, AGENTS.md, inline compaction) on the Responses API; see its `UPSTREAM.md` |
 | `minimal-harness-codex` | binary: codex-like harness + OpenAI API key or ChatGPT plan (`mh-siwc`), headless: `exec`, `stdio`, `mcp` |
 
 ## Usage
@@ -93,7 +94,7 @@ cargo build --release -p minimal-harness-dsh --features cua
 DEEPSEEK_API_KEY=sk-... minimal-harness-dsh exec --cua-driver auto "Open Calculator and compute 12*34"
 ```
 
-Checks: `scripts/size.sh` (1 MiB budget per binary, built with nightly `-Zbuild-std` and
+Checks: `scripts/size.sh` (1 MiB budget per binary except `minimal-harness-codex`, which embeds QuickJS, built with nightly `-Zbuild-std` and
 `panic=immediate-abort`; `MH_TOOLCHAIN=stable` for the plain build; `FEATURES=chatgpt` for the optional provider, `FEATURES=cua` for computer use),
 `scripts/cua-demo.py` (computer use end to end on a mock LLM, mock or real Cua Driver),
 `scripts/stdio-mock.py` / `scripts/mcp-mock.py` (the `stdio` and `mcp` modes against dongle-agent's mock LLM),
@@ -101,7 +102,7 @@ Checks: `scripts/size.sh` (1 MiB budget per binary, built with nightly `-Zbuild-
 `scripts/compare-gemini.sh` (request bodies against captured gemini-cli requests on the same mock
 script), `scripts/compare-agy.sh` (request bodies against captured agy requests, intentional
 differences printed), `scripts/compare-codex.sh` (request bodies against captured `codex exec`
-requests on the same mock script).
+requests in code mode on the same mock scripts: JavaScript execution, yield + wait, mid-turn compaction).
 
 ## License
 

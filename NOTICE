@@ -2,8 +2,11 @@ minimal-harness reproduces prompts, tool descriptions and behaviour from these p
 
 - DeepSeek Harness (dsh), https://github.com/deepseek-ai/deepseek-harness — MIT License
 - OpenAI Codex CLI, https://github.com/openai/codex (tag rust-v0.177.4, commit 50c90d2e) — Apache License 2.0,
-  Copyright OpenAI: base instructions, permissions/compaction texts, tool declarations, unified exec,
-  apply_patch and compaction logic in crates/mh-harness-codex (see crates/mh-harness-codex/UPSTREAM.md)
+  Copyright OpenAI: base instructions, permissions/compaction texts, tool declarations, code mode
+  runtime behaviour (JavaScript helpers, output format), unified exec, apply_patch and compaction logic
+  in crates/mh-harness-codex (see crates/mh-harness-codex/UPSTREAM.md)
+- QuickJS, https://bellard.org/quickjs/ (release 2026-06-04) — MIT License, Copyright Fabrice Bellard
+  and Charlie Gordon: vendored in crates/mh-quickjs/vendor/quickjs (licence text in its LICENSE)
 - Gemini CLI, https://github.com/google-gemini/gemini-cli (commit a637190d, v0.75.0-nightly.20261208)
   — Apache License 2.0, Copyright Google LLC: system prompt, compression prompt, tool declarations
   and tool output texts in crates/mh-harness-gemini (see crates/mh-harness-gemini/UPSTREAM.md)
