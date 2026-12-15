@@ -1,0 +1,10 @@
+[package]
+name = "mh-cua"
+description = "minimal-harness computer use: Cua Driver (`cua-driver mcp`) as a host MCP server (optional feature `cua` of each harness binary)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mh-core = { path = "../mh-core" }
+mh-mcp = { path = "../mh-mcp", features = ["host"] }

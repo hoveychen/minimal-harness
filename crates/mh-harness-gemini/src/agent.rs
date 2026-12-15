@@ -60,8 +60,17 @@ impl Agent {
     pub fn new(cfg: Config, llm: Arc<dyn Provider>, session: &str) -> Agent {
         let env = prompt::Env::detect(&cfg.workdir, &cfg.gemini_home);
         let system = prompt::system_prompt(&env);
-        let ctx = tools::Ctx::new(&cfg.workdir, &cfg.gemini_home, session);
-        Agent { cfg, llm, session: session.into(), system, tools: tools::declarations(), history: Vec::new(), totals: Usage::default(), last_prompt_tokens: 0, compress_failed: false, ctx }
+        #[allow(unused_mut)]
+        let mut ctx = tools::Ctx::new(&cfg.workdir, &cfg.gemini_home, session);
+        #[allow(unused_mut)]
+        let mut tools = tools::declarations();
+        // MCP tools (the host's servers: Cua Driver) follow the built-in ones (`sortTools`)
+        #[cfg(feature = "mcp")]
+        {
+            ctx.mcp = mh_mcp::session("off", None, Vec::new());
+            tools.extend(crate::mcp::declarations(&ctx.mcp));
+        }
+        Agent { cfg, llm, session: session.into(), system, tools, history: Vec::new(), totals: Usage::default(), last_prompt_tokens: 0, compress_failed: false, ctx }
     }
 
     /// One user turn, run to completion. `emit` gets the internal events (`mh_core::event`).
