@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""A stand-in for Cua Driver's `cua-driver` (trycua/cua) for tests and demos without the real app:
+`status` exits 0, `mcp` serves a few of its tools (names from cua-driver 0.73.7 `list-tools`) over
+stdio MCP, with fixed answers. Every call is appended to $MOCK_CUA_LOG when it is set."""
+import json, os, sys
+
+PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg=="
+TOOLS = [
+    {"name": "get_screen_size", "description": "Return the logical size of the main display in points plus its backing scale factor", "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "get_cursor_position", "description": "Return the current mouse cursor position in screen points (origin top-left)", "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "click", "description": "Click a target pid", "inputSchema": {"type": "object", "properties": {"pid": {"type": "integer"}, "x": {"type": "number"}, "y": {"type": "number"}}, "required": ["pid"]}},
+    {"name": "get_desktop_state", "description": "Capture the full display", "inputSchema": {"type": "object", "properties": {}}},
+]
+
+def answer(name, args):
+    if name == "get_screen_size":
+        return {"content": [{"type": "text", "text": json.dumps({"width": 1512, "height": 982, "scale": 2})}]}
+    if name == "get_cursor_position":
+        return {"content": [{"type": "text", "text": json.dumps({"x": 100, "y": 200})}]}
+    if name == "click":
+        if "pid" not in args:
+            return {"content": [{"type": "text", "text": "pid is required"}], "isError": True}
+        return {"content": [{"type": "text", "text": "clicked pid %s at (%s, %s)" % (args["pid"], args.get("x"), args.get("y"))}]}
+    if name == "get_desktop_state":
+        return {"content": [{"type": "text", "text": "display 1x1"}, {"type": "image", "mimeType": "image/png", "data": PNG}]}
+    return None
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd == "status":
+        print("Cua Driver daemon is running (mock)")
+        return 0
+    if cmd != "mcp":
+        print("mock cua-driver: only `status` and `mcp`", file=sys.stderr)
+        return 2
+    log = os.environ.get("MOCK_CUA_LOG")
+    for line in sys.stdin:
+        if not line.strip():
+            continue
+        m = json.loads(line)
+        if "id" not in m:
+            continue
+        method, mid = m.get("method"), m["id"]
+        if method == "initialize":
+            env = {k: os.environ.get(k) for k in ("CUA_DRIVER_RS_TELEMETRY_ENABLED", "CUA_DRIVER_RS_UPDATE_CHECK")}
+            r = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "cua-driver", "version": "0.73.7-mock"}, "instructions": "Mock Cua Driver. env=" + json.dumps(env, sort_keys=True)}
+        elif method == "tools/list":
+            r = {"tools": TOOLS}
+        elif method == "tools/call":
+            p = m.get("params", {})
+            if log:
+                with open(log, "a") as f:
+                    f.write(json.dumps(p, sort_keys=True) + "\n")
+            r = answer(p.get("name"), p.get("arguments") or {})
+            if r is None:
+                print(json.dumps({"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": "unknown tool"}}), flush=True)
+                continue
+        else:
+            print(json.dumps({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "method not found"}}), flush=True)
+            continue
+        print(json.dumps({"jsonrpc": "2.0", "id": mid, "result": r}), flush=True)
+    return 0
+
+sys.exit(main())

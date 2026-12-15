@@ -1,0 +1,813 @@
+{
+ "stream": [
+  [
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "thought": true,
+         "text": "Defining the subagent requires configuring the correct parameters for name, description, and system prompt constraints. Invoking the newly created subagent with a test prompt should verify execution before listing all active configurations. Final output generation must strictly adhere to the single-word requirement once processing concludes.\n\n"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 9976,
+     "totalTokenCount": 10171,
+     "thoughtsTokenCount": 195
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "30Qha5jdCfLlxN8P1rPYiA8"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "thoughtSignature": "Ep4ICpsIAVjVB3tet/YWWmMn634weTdILJi+X4oDFyE4bQO0wyyBBy7+3bZwWk6JF4y++bIqJtSVRznfsCRBwKYsDrWgLrP55wB26WHkcpLpirVPP1SAlBP/Rys4SSPStkZeyxCtNeWoqJJsNCkZFSJMGRrLGT6RrRZhY5bxl8sj0f0LSste9/gjrsdDlbFOHKfPG5AyZw/NBl9cSJJ9eF7DUfaer1qJnt0E0RUqWgXbDiHmnKu8OybGAX4JlD29bCyTLmPm1mgvg+Q6i9+Aj7wYOKCrwjpcG/YEnbu8Fwo80F/m8maGT8IK27yJSXfItZNMBACBUZ5idRFRXCwF8FEOEk4OIMrvuH/qFG65wbK930SZGaAvy7l472CndZcBh/LCwfUZzomkFAGpUAJeivuXSW4XAw1olubHorPgFRcOVWdZlnudmlzjFlObp1mViqA5JQBY8nvweQeOWpRW6kO9HqBgqDIZb9K0LvrLrntNPpf7UQu3QG+rpBSHtab2SePf95fSWzvt0E5KEQiOZEt6zmMd7eXmSa9iHCMJbT7zX8k71kYjUq9V9VnOJG6aiX+yu6yT3nXld+e9eGzhwABs0gn6DKiPCcpZrdMWpOpWJAlB+xy76hIEX1HTt2ZwpCmP0yV9KmyJvAZlBGP8sFRb+4/rrqlN+V6Civ2mHrHxfai3nzXbnTg+Sci723XLiUJcujJKpLswxqj3If+tEDZhkL2vihlc7l0YxVD1psM08nIq4UtxM8JPxoDGqkOQq1r7kMJEAo6ST930T1KVoyA3f0SZT1g3sQi9yJtBoCiGoD/dnTg+iidcn89XaHbQJ1pjP7DucXXwBokB2uUHoy2j4TWPHrWf+mrGvUGV6saPOyPRTCmglPtCcEuRP6L5Sji2J815PstHyzvFuKyh4mvpN0TJ4crrBkTzoJqc+Jwq/pCiPqTE4ynTlJkODgTuDQfjixSYF6zLP/hPOfaHz/wUge2TB0/Cw1odBNLXJEHwd07zDuLPQWnnFELPPGqHAMYKOpRuDPV1Ma/4MCC2zZBc9JU8ztQ+k/EYoFV7CfvPnI8Cqsd1pJBm1wOINJhRmY9/3p6jSfOtHFgtR3vs3QaVOQ8zpj2p1fSBXnCh9RVLOBwDLwAUPb8IDW5Tv6NHhdNiwZGO3BHLXnL2mk77rfnEegRUJqA/TL7W1Yf0BA6ywCu00CMs2wA3SEAo3FxecXeFscuA0Wi+RrhvBzwU0fQZxW5bJEpToyEVVfzzU3Kr31xhWwupiD3dPOj+fMPplBCP7sstOizqXXSzNJ29PbJyyM8JU7+GYx+rxQ2F0hvRhG14ol0M30HBCA9HLLLU0eynbPkKKVynk+v6Lde6Krtu3WT87CYenQx7EQp0MkceBN/6KNbkUesQjo73+M7eJw==",
+         "functionCall": {
+          "name": "define_subagent",
+          "args": {
+           "SystemPrompt": "You reply to every request with exactly the word pong and nothing else. Do not call any tools.",
+           "Description": "Replies pong",
+           "Name": "echoer"
+          },
+          "id": "call_10543313572516549885"
+         }
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 9976,
+     "candidatesTokenCount": 54,
+     "totalTokenCount": 10225,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 54
+      }
+     ],
+     "thoughtsTokenCount": 195
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "30Qha5jdCfLlxN8P1rPYiA8"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": ""
+        }
+       ]
+      },
+      "finishReason": "STOP"
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 9976,
+     "candidatesTokenCount": 54,
+     "totalTokenCount": 10225,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 54
+      }
+     ],
+     "thoughtsTokenCount": 195
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "30Qha5jdCfLlxN8P1rPYiA8"
+   }
+  ],
+  [
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "thoughtSignature": "EqACCp0CAVjVB3s29uECUi6djtWuimq37eGOcLNROCKoUmL72wc0b28yA+CKzfc6GiVNeakU0BqwoHFC0EhRqYoh0rd8QhxwnhIjv/xEbnlGaw1dgkFiDOHW5iGAnj27/WOczFoOI+hDUtAhIY6HPPb/9tAKlLbH51fbcdEr4c+wSCvnUzyoZtswpMFZ3COLG+ynacPi6KattWlW5EzVFKPLxDQRJ5a+bb3xu23D/dvLDumQ1WXnc3KA0XUD8n/ar9YZ+8ia/BiGr585rPxFjYElwVAdYfZJN54f/a26S8RtJf7lK9npxOgOu8RuF1GaVSC5Nxw9fzZ56BzLPmRU3EJH/K//AE8Sw2u0/rs+B2/W0eMexBSQ948cI2wYEQtULtip",
+         "functionCall": {
+          "name": "invoke_subagent",
+          "args": {
+           "Role": "Pong Replier",
+           "Prompt": "ping",
+           "TypeName": "echoer"
+          },
+          "id": "call_15915642231464627754"
+         }
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 10326,
+     "candidatesTokenCount": 36,
+     "totalTokenCount": 10391,
+     "cachedContentTokenCount": 7627,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 36
+      }
+     ],
+     "thoughtsTokenCount": 29
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "5EQha9TuBYWvkdUP1dG_iA8"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": ""
+        }
+       ]
+      },
+      "finishReason": "STOP"
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 10326,
+     "candidatesTokenCount": 36,
+     "totalTokenCount": 10391,
+     "cachedContentTokenCount": 7627,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 36
+      }
+     ],
+     "thoughtsTokenCount": 29
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "5EQha9TuBYWvkdUP1dG_iA8"
+   }
+  ],
+  [
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "thoughtSignature": "Ev4BCvsBAVjVB3uxhx5UlYmhxwoIhHhk2hGz8wavlr64cylITwrnxbM9vP54kH6M5LFXO5p1mk4pCNtWt27wdlzxeD+NRe6n1oy+sDvnxh5vz9IkYkmLrhKt0Fj4hINTXJk6ff/90ertPFIkNxZn9oDaan7hhvDL7fO2IsTrvzQ1a4HRIZ+uSekAA1kdTp9+Wrv7DftPydOssYCiJF+UvhX7V1y62IhYsDbExMu1Irigbrb6tmrEmfTIuRRTTPK0HkysdMXqSiKdyAi5qAcBdk+sni0zHsaUV3JPFv/w5rl7MHX4SSD3BFTcp3B1rZOnxcT7yGVbYNh5sIJNpTZpnYQ=",
+         "functionCall": {
+          "name": "manage_subagents",
+          "args": {
+           "Action": "list"
+          },
+          "id": "call_12996164020453440019"
+         }
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 10654,
+     "candidatesTokenCount": 20,
+     "totalTokenCount": 10694,
+     "cachedContentTokenCount": 8277,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 20
+      }
+     ],
+     "thoughtsTokenCount": 20
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "5kQha4K8O7SCxs0Pk8Wl8Qk"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": ""
+        }
+       ]
+      },
+      "finishReason": "STOP"
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 10654,
+     "candidatesTokenCount": 20,
+     "totalTokenCount": 10694,
+     "cachedContentTokenCount": 8277,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 20
+      }
+     ],
+     "thoughtsTokenCount": 20
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "5kQha4K8O7SCxs0Pk8Wl8Qk"
+   }
+  ],
+  [
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": "waiting"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 10930,
+     "candidatesTokenCount": 2,
+     "totalTokenCount": 10940,
+     "cachedContentTokenCount": 8605,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 2
+      }
+     ],
+     "thoughtsTokenCount": 8
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "6kQha4fiE4r9vdIP_JmusA4"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "thoughtSignature": "EtoBCtcBAVjVB3ut0+C0sFXedCn/F73ik3fRagv+47c2XNyLAjuG41eWy/+7gqchx2WXjEsCHRcT7AZDbEsc1tRrujfiLQGddS9J1JLANmFEH8kuNCnjkABNn+YekIxRyTzyXjknruOaMnqeFOC6kB+3fdMWNzNgU3W2EjMjxsIqJl5ocREQbFZVq4NVlKJ+sRQa0G3m6pTCjSuY+05jJY009f05w/Nh4wPhHBqFQ56JlUS6tEZi1JL/lBhaMThEf/2NfEIlsbzqIqZ2FBwATnUycYXPTlGph1DFW/g=",
+         "text": ""
+        }
+       ]
+      },
+      "finishReason": "STOP"
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 10930,
+     "candidatesTokenCount": 2,
+     "totalTokenCount": 10940,
+     "cachedContentTokenCount": 8605,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 2
+      }
+     ],
+     "thoughtsTokenCount": 8
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "6kQha4fiE4r9vdIP_JmusA4"
+   }
+  ],
+  [
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "thoughtSignature": "EsIDCr8DAVjVB3u7Q0VdNuqLfIKbrG0krdutKCy4aXaAMdSU/2CIU74HGUJTdP/4fqLeDeJ2YZnZ4NHA/urrXWHKymnpK3sW3NZJ33XV2nBKjwkc4/Su7OjfbFotpQdCVIzQLxbyfIA1NaOwJV+9F3aXgJLm/74hB2w4nOOhsO5npg3XmQyjQIQBzJ+K2E7fZ+lwmEUbQgii59sP3h+2q/5sxnXcoatcpf3eqIsh9JnguNU0oUSp7HGp3eqty0EARUH+TBucIRFiND56MRvkXFkVjuxsgfWz3hFEOWH7AIFNzkprieiNR9u0gDvXqnFSkY1bX3XI5STwJGPW4p1Q0FSeVTZUKjyURhwCVqqOqkZHCu1PgUec09qOm7zXqGA26MbTE40Ti03/7e3CaSxiQoRZvYD6jhEwbeuU2sx0/A0xIznNF8cvftyxDWBf2JnwcjSNIoJzXQXS3xK7csGHFa6djrgdPNVJSmmQpRNfvHh7s21f3tcrwD1Hwzp53+oK/HJstATHpUJjgEQowsawHJpQAdOnHgTwEH+uMwdStkBoNJXsa4wWtsjasjQDjSSG5+UpBeebtkbQ7glf0uYzjTltex6D",
+         "functionCall": {
+          "name": "send_message",
+          "args": {
+           "Recipient": "<SUB_ID>",
+           "Message": "ping again"
+          },
+          "id": "call_2145794926489787162"
+         }
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 11086,
+     "candidatesTokenCount": 59,
+     "totalTokenCount": 11203,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 59
+      }
+     ],
+     "thoughtsTokenCount": 58
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "-EQha_DuC4rNnsEPmpLckA0"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": ""
+        }
+       ]
+      },
+      "finishReason": "STOP"
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 11086,
+     "candidatesTokenCount": 59,
+     "totalTokenCount": 11203,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 59
+      }
+     ],
+     "thoughtsTokenCount": 58
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "-EQha_DuC4rNnsEPmpLckA0"
+   }
+  ],
+  [
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": "waiting"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 11322,
+     "candidatesTokenCount": 2,
+     "totalTokenCount": 11332,
+     "cachedContentTokenCount": 9037,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 2
+      }
+     ],
+     "thoughtsTokenCount": 8
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "-0Qha5zNJ6WgkdUP0uPVyQk"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "thoughtSignature": "EskBCsYBAVjVB3sZ9V0/m2Ogy1U378JbTUGnTvFHO/f5A8xIt7UqLULkrQ9RIkJLmXqIlBv521IqqVW+vba095qy2XFmNdW5kkeG1bfqTLTkDQUQ+blTGuZ9Nh2ESN9u8ac4LPRW183/dM8RgdrNnbKPoF00Wg9vuVAf1DlRRUpdfMIaTfJrk6YdQ/iipjN7llNdS757X9m/Sn0CodVHaXlRE125chIuf8RsAs/HDu6UPgEMhNX/JzkxGNZJZh9azPpn+q2XUtLalIyi",
+         "text": ""
+        }
+       ]
+      },
+      "finishReason": "STOP"
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 11322,
+     "candidatesTokenCount": 2,
+     "totalTokenCount": 11332,
+     "cachedContentTokenCount": 9037,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 2
+      }
+     ],
+     "thoughtsTokenCount": 8
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "-0Qha5zNJ6WgkdUP0uPVyQk"
+   }
+  ],
+  [
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "thoughtSignature": "EpQECpEEAVjVB3sP3vCUTSkJzCtdYM1oLbmVcU8NHsjBxrO2+XCZOUkYGK5khDMhum/uEkIMiUnptGr9MEWdO5li+asPcC3rGB0fyT7KGcps3+BRF/oo3V9J6q3k/h7uNKroDNr+2jjMeyW+XycvoWBQ5oQceLAxpytfRx4oLHMfZTJ8YC6TiL0KhDs3wXfOMAaq0GBXFUFja4WpZye1mnUbSkAdHJjbY0w87/BLoDOWlFkmbgv3eu+SIRR5Afmy1MsPEHmDp0OJDbvQLlZjDfFim2NPYMtIvcV79Ali0fYVrbDlt+NEl+Q/QKcFUYhov767v/mSIdWSswOIMStGTkXJXYJ0mhkEGs/lSFnjYuZ8CvogiFC7fJLtEMYGcimfT85q8QLhk1+E0lXwelk7l0xygJYMycxAjauC+xmEVI11fuk2+PAIGAkNFFsN7DDXOd1UqdpICHN4c6FxBi6/kd8lqmOwR2FAqig0Ls/JgNZC8boDrMpK4rbcc0N4TCn4MW1qDeGM+cJ932Yg6Lpl/VCZoIhZcfpOpaJt7xMiaHm+YIYeRUUs+gmrqjllVAF95wqRb/e9oaOH3r167zNPlea3T4h/4AFqVQNKcB/VFpSudihG8yeF9H1a4Vu/UlrWhh7MGiTwHvq8Ctar1ahbYU/xV93yBbcNR37jvHsk3TssjgdXuYxWbTBm7Y+sG93wF7lhlIXDEg==",
+         "functionCall": {
+          "name": "manage_subagents",
+          "args": {
+           "ConversationIds": [
+            "<SUB_ID>"
+           ],
+           "Action": "kill"
+          },
+          "id": "call_14782386295498348815"
+         }
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 11478,
+     "candidatesTokenCount": 60,
+     "totalTokenCount": 11638,
+     "cachedContentTokenCount": 8881,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 60
+      }
+     ],
+     "thoughtsTokenCount": 100
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "A0Uha7G-Bp6K7M8PzNS9SA"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": ""
+        }
+       ]
+      },
+      "finishReason": "STOP"
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 11478,
+     "candidatesTokenCount": 60,
+     "totalTokenCount": 11638,
+     "cachedContentTokenCount": 8881,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 60
+      }
+     ],
+     "thoughtsTokenCount": 100
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "A0Uha7G-Bp6K7M8PzNS9SA"
+   }
+  ],
+  [
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": "done"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 11739,
+     "candidatesTokenCount": 2,
+     "totalTokenCount": 11749,
+     "cachedContentTokenCount": 9677,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 2
+      }
+     ],
+     "thoughtsTokenCount": 8
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "CUUha57_Kor9vdIP_JmusA4"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "thoughtSignature": "EscBCsQBAVjVB3vS5Me+JwrCdKWLSGGDj1zQcsfuIr3ewiAc+vxZdR7mhcFbZhBY4gyK3XX2wEAVjVpzrw2Yped6AFDpF67HF8MN0cpzt1PV3MdtBsjs7kJF4t0uGH/mOEtS1ouz8H0Yyoukyrv87I0OyG+PPZzdNAR2CSdj+wDYNIsPUi7J8Uns3RMhBMfCX8GL2YkVBvGFO0HbwRm/xL01aIQbHzMlQaCFnW0ZWRG8Ck8CYn1etezmaq64wA9REH14ymUd+h1Spg==",
+         "text": ""
+        }
+       ]
+      },
+      "finishReason": "STOP"
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 11739,
+     "candidatesTokenCount": 2,
+     "totalTokenCount": 11749,
+     "cachedContentTokenCount": 9677,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 2
+      }
+     ],
+     "thoughtsTokenCount": 8
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "CUUha57_Kor9vdIP_JmusA4"
+   }
+  ]
+ ],
+ "sub": [
+  [
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "thought": true,
+         "text": "System instructions dictate responding exclusively with a specific single-word output. Attempting alternative responses violates operational constraints, mandating strict adherence to the exact token requirement.\n\n"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 3364,
+     "totalTokenCount": 3539,
+     "thoughtsTokenCount": 175
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "50Qha6f8BKr628oP-86PuQ4"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "thought": true,
+         "text": "Subagent system directives explicitly mandate replying with a single specific word and strictly prohibiting tool usage. Potential conflict arises between standard messaging requirements and this direct instruction override. Resolution favors absolute adherence to the custom agent definition, overriding generic messaging behavior.\n\n"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 3364,
+     "totalTokenCount": 3891,
+     "thoughtsTokenCount": 527
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "50Qha6f8BKr628oP-86PuQ4"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "thought": true,
+         "text": "Custom subagent directives conflict with general communication requirements regarding messaging tools. Resolving this favors absolute adherence to the specific custom definition over generic behavior.\n\n"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 3364,
+     "totalTokenCount": 4274,
+     "thoughtsTokenCount": 910
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "50Qha6f8BKr628oP-86PuQ4"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "thought": true,
+         "text": "Hypothesis suggests a test environment evaluates system prompt adherence via strict single-word outputs. Alternative consideration indicates omitting message-sending tools risks dropping communication if the caller depends on explicit delivery rather than idle state interception. Reconciling conflicting requirements necessitates weighing tool usage against the explicit directive to remain silent and motionless.\n\n"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 3364,
+     "totalTokenCount": 4691,
+     "thoughtsTokenCount": 1327
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "50Qha6f8BKr628oP-86PuQ4"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "thought": true,
+         "text": "Incoming message traces reveal the sender is a parent agent delivering a explicit ping command. System instructions mandate a strict single-word reply without invoking tools, overriding alternative messaging paradigms.\n\n"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 3364,
+     "totalTokenCount": 5102,
+     "thoughtsTokenCount": 1738
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "50Qha6f8BKr628oP-86PuQ4"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": "pong"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 3364,
+     "candidatesTokenCount": 2,
+     "totalTokenCount": 5306,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 2
+      }
+     ],
+     "thoughtsTokenCount": 1940
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "50Qha6f8BKr628oP-86PuQ4"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "thoughtSignature": "EvlGCvZGAVjVB3vQ+Cw82mj0pzJsEL8MirlXYFAuA4lPuVdit43Dj0aUajOIt2Ki5xSbw4ckPfkFVNcC2ek3svM+YW6S55p1w38MkQ6/3VAthcMEsnbhIZ/DeS0n/pUbwLqGf30rwh94kWjUnrcTZi1Q+Wrel8l4AlP+rxuPwEUhmixboU0KgxWbj/xMMroDCL07c+5br1JXtCudGI4zTDGvp+WalVaDW/ctmu+oEJwxpaTZyTqy+FvARTZS3HGikSTsWmQAWomF1Df2WnH4R3U2XUrJ4wFB1n04eDvRB5s0mYRjiB6K3Bk25Ca8OneX9zB9jdR5xKU+t3bjKWh80eW070VxnQtUieO9D5Zx4rLRHPi7eKkRgFp93zBA6tAyDx8AsIx6QW0yqR5GPP9xIdPRx17/+BJxjeDoE9y6SEBy2WQV8xbfTsAwX+tjo4fUwVk4WIMLuSHS5r4kO45A+zPJQu9liAkjEfqsJZR3s6ek2um+guOYpQpf9iJ81PuwN7Izru1kNj1pNBa8zg8DYVpt1c0HkydemkHANdP/v+sdoMNMbXflrZWqZ/Mu+59s+UG0mq1F3e1b2FNRn4Lsceym4LGftZCdV1/D/5HnkbuQzIqEgZVj4ilYXLT25VUKNDFV3vVAM8zBZz2igNSh+VluQPi0TQXZIEEMGD218NPEL/pYiAoHUE56Cly9KvBnlLQywOcNOcBsEOVCbqSyzepBUM3ZsQDCOJjgcxIKojKEF8Gxl/4C21YrLu8iuSJM0dGuBOYEJaqlS9n6CPze0GIWFbcbecIIl2wQi9RqlcfhGVGjuSWPrSeikMmxKh+PgXGJdEahZjWAezKtNByhBrUMxbIPu9lEkWmNExfFNqfMCy9oA+QgcQC3a6Ga8XI9KnoAdjmJLstTqfAivTHpL7LXMuTzq1IvmMm3gxxTg7EmSR0ow0cT99u9c5qVw8AgVpPlYnqgY90pPzHjkWQCLj4E42mA1nqTulug+QnntnFXde2whw3QIyijtGpUa2iv/mPDq6s0OAeiNX7k+hQyS4eGlTAGKIkMuYziHr7qLUrmoGDpaO8DpFdjk66WBuqSNCPYIytAX7cUcvaamEA+jizA+q5YWBqFALp3mGAdMVhBxRL7yn4+2HnxA0iMkJ0g7fNVBlEbjONUPCo9QiAC8R+E5WldPl5rZmvYeqJnH9iYi2E/xHCwJM0dqcgH3EBcx+nRuC+nciusmXJ64Bo8LUxlMfP3czHABqWSIQS+awidsSPM9e3OerlUEctPIptEKIJ/ZlFahq/0Km9TWIoRMl7mB8YhkGxDKyNkBMUvuHdQBPBBYLYa/XwQZ2HzWBldz1m9yGrSYzLuxh9Ts21dH3ydT3l5AyZK4r6rtH43XJ69ANsRRn6tlnMpgvXWUCSxLgW5VycVv8hTO5uPzYoFvm2XJOMYzzgwQjpTtXDp6A6map51DsmQiijbRWSoR+YH/GwSv2a1WpqIpUGD+a/ENQ+VoZf1zx66uowgciVCTKqVGSxclUGbBw7qDQF4Nt7a+JABScg6Nh9qe6cOq+51re8x9bWNsNqh7bkWxdMpXCTip3ZR+EQ4rmhdONOsRnefoykd/wKQRgX1mxafQkJB4FBDpIkftxIBvck++7xscDwumRyp78vZGrA0YjO+r7ZcHXMtjRKcTxD4hSlI7A9mCCCbIU8+8fweU8/odwMzQvIb02IXnHfdcys3hCLwUXmqKVGUtSXKkeGark+aYz+PtCe9DvQ3nKRsJnfBzNhXpEeXmvZ3sUuJReVHoXYNH4YXZcT5Ce+glj0bWe5BSfsk+yXtqAbfikqyz17kxHhoZLMngG63CHSs/LLa0DRwnxykUhVnvrbuifOQgtWAb1wt+hOn10vfKljRKk3JD63JC8Ld/bPhiY2IWCCK5tpXS5TRuPMQ/QtEZ0UW1q1TPP6s6Vt7y/7nWOBGaLLbPyQOIvNNgpvjZwrkCoxEjBiNxpE9UY1woL8MKsax2alrrKu4136Nu2DW5fV7Q+0Vy2tNGl8e5Y9PqUsQTAs6u8O8SAKrUTYyg/5HABQA1T53Hcemcap51ax2LouijIJMrcsFdxcv7rmJ4OBmq/A2/x2avsxTgcgzoccBMEjW27cZLVp9edGjp8v9HE3K11/xnrgD/fkAF637J7RYi+Rx51go0CJ5mg1VkgwRifBlBwRAY34dbG7eYN9Xx8xW98hY60g2HR52MOtHYityTQkqKelU4McX198iJTbwQIat7ZVgNfw50KGb76bUEpwt6NAV9ebt9RsJ9cK8Ru8Nw5kZVniam3SJWiFcA4wfjqwefWJF6O9isfFwxJKDZYHiyeYs88llS+01IcMLoSXc/+I5rtjyDDruTWFbVarubqu/CSg+mZMK4svK3axQaK2cOjGrMJTFKv1Z8al3USxIyJBR3o4pE5xL5kTpbUAPgS46NzN+jjKul+aJ7MlAXYEC1wLsFxfPazNGofkFzhM/uZuXdF3XffMhQOOnd0GY8LNH5pRzrPm5o93/imvH+gGB7NnkAVwqeXfrwMeShRa9RsVbaqJ8gUGKLfzsShLg808D2bRF/gPtAHAlVatlLfEPL2XVuosVNPsaqjTclgl+H30hrT+s678AzROWw6CrDc9Xd8mypgk8yjMxYIPcd8vHJQxNvfHZ+dolSLJCrrLrtcLVJ7huBpd2+kyh3RW/Khx6EYHlDR84d1hyN6n1lrLcXZYvi/AyMFFoGI4TlYnL/b/pndqJAkX9tMmqwIqLDxWU2hnnP/1L+twl0wUEhAO3sd07nywfH2McLxzVj2tyqFnGT5iNlAK4k1xMyj5QWhSJ+F62ztBi1ELRYG9b4IXy3US6MqgZC3l2wy45aAIsrMODJ+PhedZ7Vm/f/00dbIKCsyjCzURHtlfDTAEud3p8TazoG+hl48DS442gOmltoD0AmXej1XO8doRcNujaWjbhZ5RxotrJBnwEL3DgqEA1yCGmTjqjofQ9kM6NCDaGpTaGfCoKGK8hOlrRtFCwORybY9DWctPGdDWgukSD92LXBhobEBiPb14oP+qXUcbg1ORyx6dd2u4rkNFGM3Yl17q6pHuW68hd4IzFjOWt0vlJuohlFILwMbc4NbVx4VKyQa076EfheUUbf0loyUT+baWNR6/KBNlRFCf7nepLDmKHPrlyC+5MZFtvlmn7vgO3/IpApFjpk7cqJTECIuXiCCvSlyZDhEyfMrKBX8VsLcXnRtN7/Ja0OjB9MhT6VNyWpUCldu995+HN78My0D+lrunFIbtkvtwQ9fW5BkNMi98w7LdLU3sxBDxdAoDJMjD2G3uS7hfdnMU1myjg703lT3qIM5KRFLthDpOkzFiCPlFlpl7A699brpXSKnDic/uV0MCV9f3N7IXr2zYCFJevqFubgiDQUQwZ8d8o5nuJ95g23wYjCZnkZ3SkRPuQGMr5/MEIAyyONjW42x3/505n8xE0JtNJ0ZGVoaYwH7quzz7z6MyLmBTHFP+FyfJk2zm33JC9sD/YpyHUefUun8P3QojBpa9EIIBUzDsHetk2jyAn8W9aIn6Aj39HCYog/z+en9M8+XDnmRvkKW3erJm89KIIGDtas02jE53fu6LO1eWkUdzX0EKdDkPzqXQ77pBiz91QVNhXHiXCb5bdWnfw4wGiXbK/0MJPgDzglJtkqa971vi+dBajQeP7dXEC2HfzPWlNkPwMt7EzBOkIQ5sJ2EWE62iplUMNKtoDo0ILVPJlhT6onQMr7Ys/19x/233JqgA/JHzjVdpyX7Z4c4arnrdYjek/UuQfxAR2ytAbsbntlw8NOZ0JZMJ7k3chH951luTjXiMSUOgoaaIpvYyvBwZMYpoadrTe+PtAP+Oi/TTMY8qmLKqP4ZRRiq4dHQE7vFUCOnixxseP8zn1WXNdvj4XEwOBr8h+odU581CSx/ZR+hPmqMYUDoml7KXilpR/cfMytq4NrCVziD6RuT3x0w+C9YWHGgnujYQPwy+yBhKc9oZHa/RG6IVDxAe9vwn1HPP0PLZFwEl8dbKbBvP3NHjXEI3MEomrTd1zkjQX6ioUcghsVmC+o4LdvUW+YJSbyb+xYSfXC8j/kEQm8Qq24VrkfNOyCcoD0EfoLmqK8arqA+0peURkQRsehAH7sd96szH5gernWcxcB+myAmuIglXEB8WBqZsB31q4ZnMZUdMN+4vyENKPwl2rGBx3EVEDKoOI3o+P2fJ9kLdXSju3LfsFfsLGJMuXUXJjyaQ1DTF5R7ac4CEzngVf+1sJ8hO/taiVVU3EEniquVLdz7tXBdyJVbDZS9KKFTgnn7B9gRLCPbV7+usN+y0ftaNgXkCNXvS9YJR8uF44DABHo1Sf8lXiXKjIyyVrqHC5X7B0xVX6R31po+iGHSmMoqUarPyZbxJ5N+r2EIZ440YcVwwUIx88v4qF6S+XBjSLdHHQFzu8shefzIKjTIQ2hBZzVeCa64w99WwHD4zym2d9x7CZ5IdblYzRu2v7nnv1BryqeStO0TZ7YaB+wGsdoNhz3JHC2BbHQyQlyaSKnzYcsgVSJkdttVHtqIUThWn14gXN8mJUj0a1SoNYDYd7RK40zosH/nqtPVGEd0H9sVCxlUZdUyzOxWKWPYTrHg+2kmjhTE6Pzbo5EOOvAPNYOdfmSmy2ELTchvTBklGdFPviG1illeRowj2u4BmRSkqO7xr4MnSCB7NIZqPt2XT3VC2U17vxCvIW/s2wn+xgIC+5ZvbbVgvVQo0awEAj1nepgLO33u3Mq9sMc79Lx1ZjSVPEMIGi+bXm/AVpuoMlHH43InMz6tCsy+WCA1C+BrGxeVQIkr1ao6VQuWmOzj2IRdyDs7VGGnvxO19ULl/ofTnapuOHW2sGHV8uCwCGOMkObPS6FbFoQrtYZ2TIBdfv+AAOFKiWYB/vCYjxt6JXSVIEwW2TCKt6nJpDkbm4iOk10d3jt+lgWsEXmAEZJlGLrZC5kjyF7FSkYN1dZo+xKpDI2xnrzC0A04dDuXgIi1sZZ5Wv+qQ3kVnIv0N6tQyC3OVbMRNEbozB59/mnDkl9izAq6TKSh2DN1Idbqpa72Jj6sfmwwCbqgmAwF8I2XYSC5yrq3Zd0CJc1n8dDq69co8btCCviaFU+NH9CNqscNKv4HQGCzbjbfrsFw00bQIFB4WpWePLlGsFt/g89OXLumdisrMU56/sEZo5ixT5irCQkdTY4ZTA49VHvDACvt1j8wDR6UKJ3isCYI3so+f6vguf6QQuCYpQa4icnz+m2CbMsh7qKwYXHxkMlepvS6T/AnvGk4N6HX1WNpWNLSKNE5Q1ARSP/8XodwmHSFSqkeVOh5+bFFE6qEYkF22dJNbZDKr1mxIneuvOjKcJKqGHX/HHQxE1vZsPnbSiXPPlKY2vH+6qlU8U6sGYyC3QrAGm0RJd3F8kpHUtwnU9QsfGJQDaeZJp0liPsBEJCZutcPP+g6qftTZVdP+sn2M15fTF13lf4b218GiQWtl0AVyBp3OdrWMUCTaXsWtmTIpBe5GJK+QqycRjKWOM+KCk/T21NO9SCf0hwrCG3g38jIKmaLtwA3hnQpaCVFkvjPBWC8GpqRpMDgfSL8iNSEuPEwG1opyLpHuI2v2LJ/5bgXDOa1Gas8HqJxkoKlJKTvmrrT+wBxI4+JZa1B2ZwTxJGhPG2/FNCXyFTyBeGDFberMWew+aTHOdgr5tF535xejaADpGGdbXuL/6J4L/5lqgafBW26Q3CcIOx6fAw1DpE798yiC0/p1tVn3GhJLS1hDcXQqAxrkOkp6PZVANxpHA8UZAYA9Ml5CuMcZybuhbIPaEufHxQyd4eSCsHgJG8mdnmc4YAl/MIqxMBqoi8ccNcbAhs7D7T7KXhRgQq81inurF+gumMKSm+ikHBahJFz139XftjDGefFG89yVhN9VI6LqQFmPe42PNLhneAvRQ270sBO/YdAPfVbT3jTvGJKUsjgvI1TdM8B7c3MuuGHCTxOZe12S0WmnwCMaQWdbB4o9DKaafl1gr9A6mYFnSkb9JPpoHebgjm/6VNs7DxOWPolkGt1vdKcz4lQfUHuysprhdFx73ZgRzBe9aBgFOIh627iwTsG8WV8HWc1JPnZwNoCrtK+CIs+E1PLrbuj3NkKkCrdJWHP545uxheqk1UYoiGVVQgzwC8qoO1Z85TPG1joQ8IjfY5HKdTqonz9cK0G+mbCgq1929qz4Wyc8AXhT8nNj1LZ3opQ+OTa8Al3wgS1xKtu62ds0h+8fCnLbkhXPuqOemsvPJdGOS5WmPh5vsPA0CzC9Od3PQQtaZz6O3Asuvru37BuaOEUzYHgQFP5rd6amh/4ahmgwGtAk4f1uJq+y6LgZoqPbaAccmlswf0AdjsWd4KEL0NI1Sjy2EwO3VcY67JKjoHJ2B9kdcQ9nrwDvDyun0mkRg7y7hEinPP1mvWhKJKh8dxBZf/2u3LhqX/jDXYF2duB/VRXEi35zsqGDq8AHvuVKQyhB9mm++41ellhIQXY1XhQb78BpKrsLpUuUB3wBD9MT/uT4HcId6jckvAYbI74XjLXb7P0GwCLR1TrIuHi/mQoPxuaida2u8k76dhLP++NL/gjB8Qg2wMVJ6T0TbJ2LVIfHM0YumSOKC6bukeQmS5uDOleU/WTJpDit2/GD6dr3jk6n2tnEV6iwd3prLexgYeck0Q9UKjXieO8G880E5Y/on+eR3svw51qoVnEbpQ2f4gI8xp8fpCAfvdwjlFu81aF/CYYHSv2qXQPQJJcOR6bDhfSX9i80AbcRZCISfV4kqj79gbnpmMHDmXhJccnB3FwZShAFJ8yLSL/4jQUfsyNG0iSiqkmeIvZeNvlrw+ORHG/vqxkivyvdNxOtr3vt3Y4NsZKTAeqZAx8aZh/qKGIYrVMF1Wt8UpKlQm3khhwFchlxvL5TkCLmXwpU3uUlE+4mVWZhcohmvvmkabhW09hk97lKYLybfZNLPc4pyk7QWlzE/AW4a+k1X7rs2h5jrjrGUUgLsw/17PjQfJ02IPu7RxdWunVTwxL8yIn5vjZXJACAkrUJr797XOobKJwKPsM2DVKY844Og0oH8TeDbhorGT12KiIop7Lo+9qPOoOZSRvJMKddx4FQe9K7XS3c60rF8nCSOLzfzqwAFHRu5ZFY4Cp4NlnQIoMuIkVJR0istJFP53imeqIWYceZSmGJZPCNkQ/LVhmeBC5fTvUhQNopnmk1qY1xauwLaOJCNHgJ3nkk5KNbpRMIUWdINFT7Z2/6vpz+MaDga0vbZdpCSP3UQNDoz/8crhHFjh/gF4YABGU/V4wRmsWoVnHeq3Qyap0VNXtFmzxiN1FgVt/QgnURZXAGP0+eEAVnTEXXC5M1/csJl/nIng0B6irYeoL6TB/QGuFVvcM4h2XXZ+Cz4QT8c8/Sfsd6JAFyk6MfMnMXYdpJrdrJqBnqNRQIlBfnoFsFSB7zYFBbN78ORXhjtyOlDXNF7NKyv7WSX+twKJsZlUTUL9HY/Zs6jV+SR3DBs6YTJC7Km7h3bVmyX8nLYHlPovN0nzX3Rl43a+CaU2w0qdT+R6bMMK8TvMVRpgJmxwzugCka1+ct10rd5AINoq0aHDHk5RiMf+d+tJ97QdISxHKov7oGkYY5RLUcu8nAXLATM4HSvj+I2T+agypJJeauSQR8c8JY4FuGInDf2HXeUec7ZSeHswEWcejPEMTMzag0GAGKf4YupxX99nVMrFP9+SySYpMUmXeirE4pf7gnCapAJGxRl5SGGnAUZPlURetaO0GkoRPpHu2no6AmSO9NS2RUbiGhEHklmUnjpbiHO6+zXjRZcZVeLo+eks6C/WK9mqsTHze5RdjgSJIoCRoWjAB24kJXRDeh/tjtBKjJCD5Z5YEKRxFvM7EM2ADwNpktYKZrDdAzWXD43UqfJhhTfIwUHbN7U+iiXnp7DeBTpBD4lHSRHWJvb12/KsaMj1ptzF/g2tIjJw/93A4YdgotiLLOGXmqeXw8IVB9CKVZuRnV3kYmscSBNzNtYJis48Ijnw5PSPy6sZL+Gve24bPjaGBeog7EoDhwvcaiFP5k+D67hKbkjM8th7z/C3+8FH4LJkC04lE5BmmSXN0FKc9Cpw0hhVgF/bxSbjjV2DksyzA2MxrgemlMbRVhK5VG2UHkGPr0wFMtY/qy1XDVvcRrc4MppAoUsY3isOhKL3HQRCkEdGI4MAt2vJ6yykM2hsguz0falLBqhInDP551QBqm2fhYIfpPJm7K0vgGBxC6ew13YVhzTijK7IyUZy56zIpeIzQzUfEdB8B4f9JrNTqjonkeo9TuezFRQUZWLwPej08r/UZ4AMBFVHs8r6eyVsgu/MKRvFI3Sq2v9/uuAQs/LLKj7u/Us5BTrpkDeq6+OObahXTlQl7nsOMYqKz5vcUE/rtsj4Gaeh7rQzTfdBFmwV0gba3KdKxPdeg+S29388dhQ858cB2YzQUWPL6xSDoE29OMS8iShWirO/tRosmBVZPPbOmwMswu8Ygfc1xo54x0u4LUJBnj7KSD1Luc2X7/3QOEHGjpGsRBmxrucjlLOo2YOqkgEYyW7xA3Ur2L3DLZlCoSDduSrfo/ls6LGv7tCAEkKDo7srDlE8+xnkC91vUHZJ/VRYB7qHvFNfBzyitQM8jygUvog3AUvaMn3UHYwMtCu+L29nzvwIc0sin1y/U8iBiK5DlUGfZzNUNWiyJ7mClHM6aECyHhS/hxrdfe3tjE/WU2HfKtnrx4DEn1oksSYPQIQnNRtJyBFnoTYLYM3xmrNA4CzdwFtN02Q0abdCX0OPn3gEHnF8nmj3VoC2x17zmK1iWQT3a56X8wYIeuBkwEtTzDMEkITkvV4tn4BBZdvJLUFx9soQvvLYcsgAvSfenrMxLwBRdxtB0oXqI2SiJ0x9HRBpat/P/NHI9DbnR/rrVlEtvgmgtkmAHd5fLtO4oBj5MPwsPtuLZl1jv8/4UaZYBv/yjjkenuNJhKq2Ewt65uZ6B5C/UHsyApmwevF68OGzfVFR8A1VItTAro8yu+z6UwUszEks6ey7RN6ePzahcnTc4Y9NkG6ALJUzprpPSu1PCQcqhaderfiCu3XPsZQsPSo+lPk7NE6viJkzLYBUM/m9/GijuMADK7utEyrK3K2AvGWOqR0lfN2jY/KdWsy8Pf44tu3wh6xr+71RX0ehmxPw1kc0i8F7ErfotNVxDbULvnCU6nUEeetvay6sOLZdtVQtDW1gk+IpWA6xorVEmR7zpLA9k3JWN+rvTY2YaBKimeadF9He9BIN65jTPNV75PykbsqTPcmlPSsCchXWpfufbdGsNUryN4mewRCWKhlIDr3fERu1NdMVYzzEQYNUDbyeca22UMwgHEwCYEmn4KC+1vMznkOJ4UmeRX4kcAndbUwDOst992Bhg3HSu72acL6/XDB2SR+GdjV3pK3R7DPiud1De8uSGN3k4mnBsbSkt3Z7K9maW/FMDmZJ9CfidjxWKMjhGmQjF36adUaqQ5FeMuBwv0r80f3jI46Bo7HU0mAyjlPHn2uQko27Ewg2WJVyZC3n90mBazDaqEyW0PgRcfKeZ0Mga3L02TRGjSurglA7pP7SHgO3uE/jSrkt5q9x42BKF1A9BWucdxDnduaJyL7c5ER81HRy8eCT7NBihPzVUAtvkkf2CK+QQXi1fUckpsOyH9LjB7gKFMm2lIig71gmLDBXrl4ew0ZWtsVe2h4XbPRndi9d+EFLjZ9fQJKJc5N3XUKld576CM20sz7+2BwUV8aXDevX7Egk60UH+2RYqem9FMMeN+dw0/n5OZeVkouO2CPjX00GHUoRSzAfD+ryfFltwRblV3dpT3WDsFqln90726HvSewK6XyqRvV/7MBLu3ERdRIcCk1Z/KNuleT1bdAGQ4e1DNEbcQ0TTLrzwBs57MzP8jjgedfOkvqiqyz7xm3YeNEcyLDpE1zR06T9cKoMq2gjb85+WRWhqzADCi2R1iKNELHcTRxK45w6SJc0dL0if2fEwiB6VR5C0IqRleinknreGMRfgR3nNckV4ZH6NZ28CHFEpKyuo0t0U97yQYEy52cRo1kbnLv6jFfoQp2Ga7nx8F9rQUnfD5YiefHvwlAB4rtp5gCcCEeL+2S1lP4QtIXGR5OonhrCqG0nJZ3LxKeEUO0J1z0a/KeZH+p42zreVyOmEmJ9GdUF/dqQN6VpUOPtJHQKVZ8dFQbtbt64Mwsxz8O/B4WGWCeuFhMkaNT/0BTz/pib8O+IDK+QXzW1gsnnIC3aRGv8bWWKcAv5f+J3ke7HELHTkfAYasy+bYLX4esGhPA2xup7BBi+53PRAnPOex+DsRyf+snLLDOAvsYhZnZjHTJVlZ/iE/lVO9slCHtwfl3HJg1ADUUkSIpD/n2c5nDXDjG+iVPMWYJUnAFdnMSe/9kiRvQhcRqObhWfGPJgM0XHIXMPaL/bg0EFMheh1qZm1yODrsfWXZdc+fOgaqHGnFBCJcxHCdDuhDXDirfLpXAhUL7bdW9ieDqw7iH3b0ZfmskKPWh9PlfnPw+/bVC93iitiaMnq10AHHWGto/vI1JOHb7CfcvwLHpmu1ILcg4aNPP8RdKeTND0AujdtmabbXiiMekEqh3p2FK1oLW3FNhSb7Dt9mnTpRdX9nVeVDSp+ETGsab+RoyPELUgDEb+7Yl8hf4lNAfawmSw1G3+ZBfsSTTiFl0V9UtOgmWqa9QeRyrTVWO4btCQ03Sqi2vhPwhySMCxKWIDH0PAhT3bS9eA/kKKAi9Mov4QJSCORE/96i9iWVxgdIIeMl7u4E5w/14NAV4dbGgBlur0t/bpndWqo3+FkbIUb+np5oxadJTNOw8jckKetggzz6mfjnS3vdx/kbKVY29ujaUxPZwIY48cKYAPTYSsM1crORuHGU3boaVu/VnTgKtz2CsAoj5GCvUxb/tmEZxjDIY/k98QNv4eH25zjBIa0d7J2g4ZZnU73cNV4cqgKCc2bhdpJUYy8+pr0rip+19dkVlQ7k/PZmF06ALqCEoYteFiots+AInkdpXQZnEhVx1WCBybqUdLZgF/FhoFYHmywh2zd5QTOf1F1RxO+Gbr9MN4NpffRbNT9Fgi/WF5TXhxfQ/YdK9LRNCKqUSDcyNauFA2ZbfDVwUbfhrd0ZuvsqLq0j0BUw39EOpiiNyVK6qcRIZcmZ015u7kZhosXue3iLNIcw4AvNTHlB7O6kpN7jL33Xt0niY2TVonNLrUytOrdh3Ozic4cxF161LpoCpVT7pn891G9w7Nvmn0xroj8IKvgB5M0OISYvIKnBcOSqSWGjpnS2HMnvrvTed9Wn4w4mn/VNl9b8IFWgqHlwFFaafXWXJ9KGiSTiGMnePn25n+DA12xpOGeUlnhWVyGSmUNX2zvrcvGZ0rpjUmg4BMa5uQC2OENQ9xHUiAuYAa+HUbIpluWTuERkWPjKWlMqVU3AjrHm5CHuHyBp5zp5QZsEqALI/oAXFCZG1IVGclVvWr617wHinJXZ6bJJI6K+ara4eVcrRFlN5pKBz0z1dD60OUdXnV23PTnC+Yui1tsr1V+wzEJtSkoBGnUmTBi1LTXRQMzTycqObf4VUuD7mKG9W0SkmCCNFdtNU/A370sAUQOBS68z6rTH/rCSFTlHumsw+2QnO4Y1QPQp+siPqSfoze+byYBMhr1uGLOvVy+zdm4RJ60AeoJmvEnfxgPOUWwUTFE3NJNSUU9jkoW/dI4ok25MZ+viZ4Hu6v2SRAZ1PKxtW5HiwurcSwS4VZq5UdHOuegofE2r8u7gQsrzGazMscg1e6NDoFOE1uhVx0M79UXF0JjnFFBY1eFZQS7aS67YuKKVzaogP7ag3TTuOgqT6GzM7W1/1tUJmTPGEjlYBi2C7APPmN9k8hhfbRQmRoqMCcGMBdfo+cYK05R6F7iy94tYU3eczVGKwPzKgouZDYziZGcPN38bC2UloMl6OgRfKe/uxK3fPyBGrhf7Y76qDxpVZeXmkHm4m7drDM1QKKuT6ItDjuKzQ/uiTOB0vxGsjlEeDecol60BZRKhNKZVQXt5Jl3XU/HCc9VRIjZh1v00hdMbmLeLlW+qSUgkflrzi4Wp4",
+         "text": ""
+        }
+       ]
+      },
+      "finishReason": "STOP"
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 3364,
+     "candidatesTokenCount": 2,
+     "totalTokenCount": 5306,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 2
+      }
+     ],
+     "thoughtsTokenCount": 1940
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "50Qha6f8BKr628oP-86PuQ4"
+   }
+  ],
+  [
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "thought": true,
+         "text": "Initial assumption suggested a dropped message requiring a retry, but timestamp patterns point instead toward a multi-turn validation sequence. Re-evaluating the input stream confirms sequential message processing rather than a dropped transmission failure.\n\n"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 5433,
+     "totalTokenCount": 5620,
+     "cachedContentTokenCount": 3365,
+     "thoughtsTokenCount": 187
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "-0Qha6K1O5CK7M8PxIb6mAs"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": "pong"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 5433,
+     "candidatesTokenCount": 2,
+     "totalTokenCount": 5865,
+     "cachedContentTokenCount": 3365,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 2
+      }
+     ],
+     "thoughtsTokenCount": 430
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "-0Qha6K1O5CK7M8PxIb6mAs"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "thoughtSignature": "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",
+         "text": ""
+        }
+       ]
+      },
+      "finishReason": "STOP"
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 5433,
+     "candidatesTokenCount": 2,
+     "totalTokenCount": 5865,
+     "cachedContentTokenCount": 3365,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 2
+      }
+     ],
+     "thoughtsTokenCount": 430
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "-0Qha6K1O5CK7M8PxIb6mAs"
+   }
+  ]
+ ]
+}

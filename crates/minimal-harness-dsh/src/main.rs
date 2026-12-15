@@ -59,6 +59,8 @@ pub(crate) struct Opts {
     dump: Option<String>,
     #[cfg(feature = "chatgpt")]
     sel: chatgpt::Sel,
+    #[cfg(feature = "cua")]
+    cua_driver: String,
     cfg: Config,
 }
 
@@ -74,6 +76,8 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
         dump: None,
         #[cfg(feature = "chatgpt")]
         sel: chatgpt::Sel::default(),
+        #[cfg(feature = "cua")]
+        cua_driver: mh_cua::DEFAULT.into(),
         cfg: Config::default(),
     };
     let mut kv: Vec<(String, String)> = Vec::new();
@@ -97,6 +101,10 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
         if let Ok(v) = std::env::var(env) {
             kv.push((key.into(), v));
         }
+    }
+    #[cfg(feature = "cua")]
+    if let Ok(v) = std::env::var("MH_CUA_DRIVER") {
+        kv.push(("cua_driver".into(), v));
     }
     #[cfg(feature = "chatgpt")]
     for (env, key) in chatgpt::ENV {
@@ -153,6 +161,8 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
             "proxy" => c.proxy = opt(v),
             "mcp_config" => c.mcp_config = v,
             "image_budget" => c.image_budget = num(&k, &v)?,
+            #[cfg(feature = "cua")]
+            "cua_driver" => o.cua_driver = v,
             #[cfg(feature = "chatgpt")]
             _ if o.sel.take(&k, &v)? => {}
             _ => return Err(format!("unknown option --{}", k.replace('_', "-"))),
@@ -186,6 +196,8 @@ fn main() {
             println!("{}", HELP);
             #[cfg(feature = "chatgpt")]
             println!("{}\n{}", chatgpt::HELP, mh_siwc::cli::HELP);
+            #[cfg(feature = "cua")]
+            println!("{}", mh_cua::HELP);
             return;
         }
         _ => {
@@ -201,6 +213,8 @@ fn main() {
         }
     };
     exit_on_signal();
+    #[cfg(feature = "cua")]
+    mh_cua::register(&opts.cua_driver);
     let mode = args[0].as_str();
     if mode != "exec" {
         if !prompt.is_empty() {

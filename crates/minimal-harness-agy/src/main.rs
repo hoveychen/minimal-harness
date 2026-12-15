@@ -60,6 +60,8 @@ pub struct Opts {
     skills_dir: PathBuf,
     mcp_config: String,
     fr_model: bool,
+    #[cfg(feature = "cua")]
+    cua_driver: String,
 }
 
 fn home() -> PathBuf {
@@ -81,6 +83,8 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
         skills_dir: home().join(".gemini").join("skills"),
         mcp_config: "off".into(),
         fr_model: false,
+        #[cfg(feature = "cua")]
+        cua_driver: mh_cua::DEFAULT.into(),
     };
     let mut kv: Vec<(String, String)> = Vec::new();
     for (env, key) in [
@@ -96,6 +100,8 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
         ("MH_AGY_APP_DATA_DIR", "app_data_dir"),
         ("MH_SKILLS_DIR", "skills_dir"),
         ("MH_MCP_CONFIG", "mcp_config"),
+        #[cfg(feature = "cua")]
+        ("MH_CUA_DRIVER", "cua_driver"),
     ] {
         if let Ok(v) = std::env::var(env) {
             kv.push((key.into(), v));
@@ -139,6 +145,8 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
             "app_data_dir" => o.app_data_dir = PathBuf::from(v),
             "skills_dir" => o.skills_dir = PathBuf::from(v),
             "mcp_config" => o.mcp_config = v,
+            #[cfg(feature = "cua")]
+            "cua_driver" => o.cua_driver = v,
             "function_response_role" => {
                 o.fr_model = match v.as_str() {
                     "user" => false,
@@ -196,6 +204,8 @@ fn main() {
         }
         Some("help") | Some("--help") | Some("-h") => {
             println!("{}", HELP);
+            #[cfg(feature = "cua")]
+            println!("{}", mh_cua::HELP);
             return;
         }
         _ => {
@@ -221,6 +231,8 @@ fn main() {
         return;
     }
     exit_on_signal();
+    #[cfg(feature = "cua")]
+    mh_cua::register(&opts.cua_driver);
     if mode != "exec" {
         if !prompt.is_empty() {
             fail(format!("{} takes no prompt (unexpected {:?})", mode, prompt));

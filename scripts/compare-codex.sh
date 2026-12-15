@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
-# Body comparison against openai/codex rust-v0.177.4 (`codex exec`, gpt-5.5, danger-full-access,
-# features multi_agent/goals/tool_suggest/apps/plugins off): replays the mock script that produced
-# crates/mh-harness-codex/tests/fixtures/codex-run{1,2}.jsonl (exec_command cat -> apply_patch ->
-# done) through minimal-harness-codex in the same layout and diffs every request body byte for byte
-# after scripts/codex_norm.py (client_metadata dropped; workspace path, date, timezone, uuids,
-# Chunk ID, Wall time normalized).
-#   run1: plain workspace; run2: git repository + $CODEX_HOME/AGENTS.md + project AGENTS.md;
-#   unk: a model codex does not know (fallback prompt.md, no apply_patch, summary auto);
-#   plan: update_plan on (`[features] update_plan`, prompt keeps the plan sections). unk/plan: one
-#   request answered "done".
+# Body comparison against openai/codex rust-v0.177.4 in code mode (`codex exec`, gpt-6.3-astra,
+# --dangerously-bypass-approvals-and-sandbox; trimmed: `--disable multi_agent goals tool_suggest
+# apps plugins sleep_tool`, config `[agents] enabled = false`, `web_search = "disabled"`,
+# `[skills.bundled] enabled = false`, `[tools.experimental_request_user_input] enabled = false`):
+# replays the mock scripts that produced crates/mh-harness-codex/tests/fixtures/codex-cm-*.jsonl
+# through minimal-harness-codex in the same layout and diffs every request body byte for byte after
+# scripts/codex_norm.py (client_metadata dropped; workspace path, date, timezone, uuids, Wall time
+# normalized).
+#   cm-run1 (script-cm-run.json): exec_command cat + store -> pragma'd apply_patch + text object +
+#     notify -> load + failing nested call caught + thrown string -> yield after 300 ms + timer ->
+#     wait on cell 4 -> send_message_to_user_async -> done; plain workspace.
+#   cm-run2: the same in a git repository with $CODEX_HOME/AGENTS.md + project AGENTS.md.
+#   cm-compact (script-cm-compact.json): the first response reports 250k tokens -> inline
+#     compaction mid-turn (summary request, history rebuilt), then apply_patch and done.
 #
-#   scripts/compare-codex.sh [run1|run2|unk|plan ...]      env: MH_BIN, PORT
+#   scripts/compare-codex.sh [cm-run1|cm-run2|cm-compact ...]      env: MH_BIN, PORT
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -19,11 +23,11 @@ F=$here/crates/mh-harness-codex/tests/fixtures
 PORT=${PORT:-18801}
 C=/tmp/cdx
 fail=0
-for v in ${@:-run1 run2 unk plan}; do
-  model=gpt-5.5; extra=(); script=script.json
-  case $v in unk) model=mh-test-model; script=script-done.json ;; plan) extra=(--update-plan); script=script-done.json ;; esac
+for v in ${@:-cm-run1 cm-run2 cm-compact}; do
+  model=gpt-6.3-astra; extra=(); script=script-cm-run.json
+  case $v in cm-compact) script=script-cm-compact.json ;; esac
   rm -rf $C && mkdir -p $C/home $C/ws && printf 'hello world\n' > $C/ws/hello.txt
-  if [ "$v" = run2 ]; then
+  if [ "$v" = cm-run2 ]; then
     (cd $C/ws && git init -q)
     printf 'Global pref: use tabs.\n' > $C/home/AGENTS.md
     printf '# Proj\nAlways run make test.\n' > $C/ws/AGENTS.md

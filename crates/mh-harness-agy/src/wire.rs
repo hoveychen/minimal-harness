@@ -9,7 +9,8 @@
 //!  "generationConfig":{"maxOutputTokens":262144,"thinkingConfig":{"includeThoughts":true,"thinkingLevel":"MEDIUM"}}}
 //! ```
 //!
-//! History rules seen in the capture: thought text is never replayed, a `thoughtSignature` stays on
+//! History rules seen in the capture: thought text is not replayed with a function call (a text-only
+//! reply replays it as one `thought` part), a `thoughtSignature` stays on
 //! the part that carried it; every function call's response is its own content. agy puts the
 //! `functionResponse` contents in role `model`; the public API's convention is role `user` (all
 //! responses of one step in one content), which is our default — `fr_model` switches to agy's form.
@@ -62,6 +63,14 @@ fn args_json(raw: &str) -> Json {
 
 fn model_parts(blocks: &[Block]) -> Vec<Json> {
     let mut parts = Vec::new();
+    // agy replays the thought text of a reply without a function call as one thought part
+    // (captured once, a subagent's text answer); with a call it is dropped
+    if !blocks.iter().any(|b| matches!(b, Block::ToolCall { .. })) {
+        let t: String = blocks.iter().filter_map(|b| if let Block::Reasoning { text, .. } = b { Some(text.as_str()) } else { None }).collect();
+        if !t.is_empty() {
+            parts.push(Json::obj().with("text", t).with("thought", true));
+        }
+    }
     let mut sig: Option<&str> = None;
     for b in blocks {
         let mut p = match b {

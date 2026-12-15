@@ -1,0 +1,74 @@
+{
+ "responses": [
+  {
+   "items": [
+    {
+     "type": "reasoning",
+     "id": "rs_1",
+     "summary": [
+      {
+       "type": "summary_text",
+       "text": "Look first."
+      }
+     ],
+     "encrypted_content": "ENC_ONE"
+    },
+    {
+     "type": "custom_tool_call",
+     "id": "ctc_1",
+     "call_id": "call_1",
+     "name": "exec",
+     "input": "const r = await tools.exec_command({cmd: \"cat hello.txt\"});\ntext(r.output);\n"
+    }
+   ],
+   "usage": {
+    "input_tokens": 249000,
+    "input_tokens_details": {
+     "cached_tokens": 0
+    },
+    "output_tokens": 1000,
+    "output_tokens_details": {
+     "reasoning_tokens": 0
+    },
+    "total_tokens": 250000
+   }
+  },
+  [
+   {
+    "type": "message",
+    "role": "assistant",
+    "id": "msg_9",
+    "content": [
+     {
+      "type": "output_text",
+      "text": "Summary: read hello.txt (hello world); next change world to codex.",
+      "annotations": []
+     }
+    ]
+   }
+  ],
+  [
+   {
+    "type": "custom_tool_call",
+    "id": "ctc_2",
+    "call_id": "call_2",
+    "name": "exec",
+    "input": "const out = await tools.apply_patch(\"*** Begin Patch\\n*** Update File: hello.txt\\n@@\\n-hello world\\n+hello codex\\n*** End Patch\\n\");\ntext(out);\n"
+   }
+  ],
+  [
+   {
+    "type": "message",
+    "role": "assistant",
+    "id": "msg_3",
+    "content": [
+     {
+      "type": "output_text",
+      "text": "Done.",
+      "annotations": []
+     }
+    ]
+   }
+  ]
+ ]
+}

@@ -96,10 +96,17 @@ open(os.path.join(HERE, "src/upstream/checkpoint_on_demand.md"), "w").write(tail
 PERSONAL_SKILLS = re.compile(r"- (fleet|image-generation|netferry-tunnel) \(<HOME>/\.gemini/skills/[^\n]*\n")
 
 
+SUB_IDS = {"13271465-5116-4455-bf70-306ff7310d2a"}  # out6: the echoer subagent's conversation
+CONV_IDS = {"2da471d9-0d27-4510-84cf-df187abf3bf9", "29959935-2cf1-44fb-9733-57929955bfac"}  # grows with every request seen
+
+
 def scrub(t):
     t = t.replace("/Users/hoveychen/.gemini/antigravity-cli", "<APP_DATA_DIR>").replace("/Users/hoveychen", "<HOME>")
-    t = t.replace("/tmp/mh-agy-cap/ws3", "<WS>").replace("/tmp/mh-agy-cap/ws", "<WS>")
-    for cid in re.findall(r"cascade_id\": \"([0-9a-f-]{36})", t) + ["2da471d9-0d27-4510-84cf-df187abf3bf9", "29959935-2cf1-44fb-9733-57929955bfac"]:
+    t = re.sub(r"/tmp/mh-agy-cap/ws\d*", "<WS>", t)
+    for sid in SUB_IDS:
+        t = t.replace(sid, "<SUB_ID>")
+    CONV_IDS.update(c for c in re.findall(r"cascade_id\": \"([0-9a-f-]{36})", t) if c not in SUB_IDS)
+    for cid in CONV_IDS:
         t = t.replace(cid, "<CONV_ID>")
     for tid in set(re.findall(r"trajectory_id\": \"([0-9a-f-]{36})", t)):
         t = t.replace(tid, "<TRAJECTORY_ID>")
@@ -111,6 +118,9 @@ def scrub_request(req):
     r = json.loads(scrub(json.dumps(req, ensure_ascii=False)))
     si = r["request"]["systemInstruction"]["parts"][0]
     x = si["text"]
+    if "<mcp_servers>" not in x:  # a subagent's prompt has neither MCP servers nor skills
+        assert "hoveychen" not in json.dumps(r) and "fleet" not in json.dumps(r), "personal details left"
+        return r
     # personal MCP servers -> one neutral server (`example`, lazy tools echo and add; scripts/agy_mcp_mock.py)
     a, b = section(x, "mcp_servers")
     m = x[a:b]
@@ -126,6 +136,14 @@ def scrub_request(req):
     return r
 
 
+SENSITIVE = ("/Users/hoveychen", "/tmp/mh-agy-cap/ws") + tuple(SUB_IDS)
+
+
+def lone_text(c):
+    parts = c.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+    return parts[0] if len(parts) == 1 and set(parts[0]) <= {"text", "thought"} else None
+
+
 def replies(resp_body):
     out = []
     for line in resp_body.split("\n"):
@@ -133,16 +151,60 @@ def replies(resp_body):
             j = json.loads(line[6:])
             if j.get("response"):
                 out.append(j["response"])
+    # a path or id split across two streamed chunks would survive scrub(): move the earlier
+    # chunk's text into the next one (the harness concatenates them all the same)
+    i = 0
+    while i + 1 < len(out):
+        a, b = lone_text(out[i]), out[i + 1].get("candidates", [{}])[0].get("content", {}).get("parts", [])
+        if a and b and "text" in b[0] and a.get("thought") == b[0].get("thought"):
+            joined = a["text"] + b[0]["text"]
+            sens = SENSITIVE + tuple(CONV_IDS)
+            if any(x in joined and x not in a["text"] and x not in b[0]["text"] for x in sens) or any(a["text"].endswith(x[:k]) for x in sens for k in range(4, len(x))):
+                b[0]["text"] = joined
+                del out[i]
+                continue
+        i += 1
     return json.loads(scrub(json.dumps(out, ensure_ascii=False)))
 
 
 D = os.path.join(HERE, "ref/agy-capture")
-for run, files in (("edit", ["out1/021", "out1/022", "out1/024"]), ("compact", ["out2/021"]), ("tools", ["out3/021", "out3/023", "out3/024", "out3/026", "out3/028"])):
+
+
+def load(files):
     reqs, reps = [], []
     for f in files:
         d = json.load(open(os.path.join(CAP, f + "_streamGenerateContent.json")))
         reqs.append(scrub_request(d["req_body"]))
         reps.append(replies(d["resp_body"]))
+    return reqs, reps
+
+
+# Later captures (agy 1.5.12, same account and model), one stream-json session each:
+#   out4  files (conv 509dacc0) and files2 (conv 97ac9e44): read_file/write_file edge cases
+#   out5  bg: background run_command, manage_task list/status/send_input/kill, notifications
+#   out6  sub: define_subagent/invoke_subagent/manage_subagents/send_message; the echoer's
+#         own requests (030, 036) are the "sub" stream
+#   out7  compact2: edit + daemon task, /compact, then one more turn (<CONTEXT_SUMMARY>)
+#   out8  ask: ask_question in -p mode (answered empty)
+RUNS = {
+    "edit": ["out1/021", "out1/022", "out1/024"],
+    "compact": ["out2/021"],
+    "tools": ["out3/021", "out3/023", "out3/024", "out3/026", "out3/028"],
+    "files": ["out4/0%s" % n for n in ("23", "24", "27", "30", "33", "34", "37", "38")],
+    "files2": ["out4/0%s" % n for n in ("65", "66", "68", "70", "71")],
+    "bg": ["out5/0%s" % n for n in ("22", "23", "26", "28", "30", "31", "33", "35", "37", "42")],
+    "sub": ["out6/0%s" % n for n in ("22", "24", "27", "28", "32", "33", "38", "40")],
+    "ask": ["out8/024", "out8/026"],
+    "compact2": ["out7/0%s" % n for n in ("24", "26", "29", "31", "33")],
+}
+SUB_STREAM = {"sub": ["out6/030", "out6/036"]}
+for run, files in RUNS.items():
+    reqs, reps = load(files)
+    rep = {"stream": reps}
+    if run in SUB_STREAM:
+        sreqs, sreps = load(SUB_STREAM[run])
+        reqs = {"root": reqs, "sub": sreqs}
+        rep["sub"] = sreps
     json.dump(reqs, open(os.path.join(D, run + ".requests.json"), "w"), ensure_ascii=False, indent=1)
-    json.dump({"stream": reps}, open(os.path.join(D, run + ".replies.json"), "w"), ensure_ascii=False, indent=1)
+    json.dump(rep, open(os.path.join(D, run + ".replies.json"), "w"), ensure_ascii=False, indent=1)
 print("ok")

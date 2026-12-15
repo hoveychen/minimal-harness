@@ -1,10 +1,11 @@
 //! Subagents and messaging: `invoke_subagent`, `define_subagent`, `manage_subagents`,
 //! `send_message`, and `ask_question`'s wait for the host's answer. Every agent (the root too)
-//! has an inbox under its conversation id; a subagent runs its turns on its own thread, and when a
-//! busy period ends its last answer goes to its parent as a `<SYSTEM_MESSAGE>` from it.
+//! has an inbox under its conversation id. A subagent gets its prompt as a `<SYSTEM_MESSAGE>`
+//! from its parent, runs its turns on its own thread, and when a busy period ends the parent gets
+//! agy's "has gone idle" message with its last answer. Texts as captured (UPSTREAM.md).
 
 use crate::agent::{Agent, Input};
-use crate::prompt::PRIORITY_NORMAL;
+use crate::prompt::{self, PRIORITY_HIGH};
 use crate::task::Tasks;
 use crate::tools::{flag, req, s, Env};
 use crate::{Cfg, Inbox};
@@ -35,6 +36,8 @@ pub struct Node {
     busy: AtomicBool,
     abort: Arc<AtomicBool>,
     killed: AtomicBool,
+    /// Unix seconds of its last step (`lastStepTime`).
+    last: std::sync::atomic::AtomicU64,
 }
 
 pub struct Hub {
@@ -120,12 +123,13 @@ impl Hub {
 
     /// `ask_question`: a `question` event, then wait for [`Hub::answer`] (or the turn's abort).
     pub fn ask(&self, agent: &str, questions: Json, abort: &AtomicBool) -> Result<String, String> {
-        if !self.interactive {
-            return Err("ask_question is not available in this non-interactive run; ask the user in plain text instead".into());
-        }
         let qs = questions.as_arr().cloned().unwrap_or_default();
         if qs.is_empty() {
             return Err("questions is required".into());
+        }
+        if !self.interactive {
+            // agy -p answers every question with nothing
+            return Ok(answer_text(qs.len(), &Json::Arr(qs.iter().map(|_| Json::Arr(Vec::new())).collect())));
         }
         let id = format!("q-{:08x}", mh_core::util::rand64() as u32);
         self.questions.lock().unwrap().push((id.clone(), None));
@@ -151,12 +155,7 @@ impl Hub {
             g = self.qcv.wait_timeout(g, Duration::from_millis(100)).unwrap().0;
         };
         drop(g);
-        let mut out = String::from("The user answered:\n");
-        for (i, q) in qs.iter().enumerate() {
-            let chosen: Vec<String> = answers.as_arr().and_then(|a| a.get(i)).and_then(|a| a.as_arr()).map(|a| a.iter().filter_map(|x| x.as_str().map(|y| y.to_string())).collect()).unwrap_or_default();
-            out.push_str(&format!("{}. {}\n   Answer: {}\n", i + 1, q.str("question").unwrap_or(""), if chosen.is_empty() { "(no answer)".to_string() } else { chosen.join(", ") }));
-        }
-        Ok(out)
+        Ok(answer_text(qs.len(), &answers))
     }
 
     pub fn answer(&self, id: &str, answers: &Json) -> bool {
@@ -196,14 +195,14 @@ impl Hub {
                     r.map(|_| a.last_text())
                 };
                 let killed = n.killed.load(Ordering::SeqCst);
+                n.last.store(prompt::now_secs() as u64, Ordering::SeqCst);
                 if !killed {
                     let text = match &r {
-                        Ok(t) if !t.trim().is_empty() => t.clone(),
-                        Ok(_) => "(The subagent finished without a message.)".to_string(),
+                        Ok(t) => t.clone(),
                         Err(e) => format!("[Error] The subagent stopped: {}", e),
                     };
                     if let Some(p) = hub.route(&n.parent) {
-                        p.message(&n.id, PRIORITY_NORMAL, &text);
+                        p.message("system", PRIORITY_HIGH, &format!("Subagent {} has gone idle. This was the subagent's most recent response: {}", n.id, text));
                     }
                 }
                 n.busy.store(false, Ordering::SeqCst);
@@ -248,8 +247,8 @@ pub fn invoke(env: &Env, a: &Json) -> Result<String, String> {
     };
     let id = crate::new_id();
     let inbox = Inbox::new();
-    let agent = Agent::child(env.cfg.clone(), hub.clone(), &id, inbox.clone(), kind.as_ref(), llm);
-    let n = Arc::new(Node { id: id.clone(), type_name: type_name.to_string(), role: role.to_string(), parent: env.agent.to_string(), agent: Mutex::new(agent), inbox: inbox.clone(), busy: AtomicBool::new(false), abort: Arc::new(AtomicBool::new(false)), killed: AtomicBool::new(false) });
+    let agent = Agent::child(env.cfg.clone(), hub.clone(), &id, env.agent, inbox.clone(), kind.as_ref(), llm);
+    let n = Arc::new(Node { id: id.clone(), type_name: type_name.to_string(), role: role.to_string(), parent: env.agent.to_string(), agent: Mutex::new(agent), inbox: inbox.clone(), busy: AtomicBool::new(false), abort: Arc::new(AtomicBool::new(false)), killed: AtomicBool::new(false), last: std::sync::atomic::AtomicU64::new(prompt::now_secs() as u64) });
     hub.register(&id, inbox.clone());
     hub.nodes.lock().unwrap().push(n.clone());
     let (w, wn) = (Arc::downgrade(hub), Arc::downgrade(&n));
@@ -259,8 +258,31 @@ pub fn invoke(env: &Env, a: &Json) -> Result<String, String> {
         }
     }));
     hub.emit(Json::obj().with("t", "subagent").with("parent", env.agent).with("label", role).with("fork", false).with("prompt", prompt).with("agent", id.as_str()));
-    hub.spawn_node(n, Some(Input::User { text: prompt.to_string(), images: Vec::new() }));
-    Ok(format!("Created the following 1 subagents:\n- {} (type: {}, role: {})\n\nThe subagents will send you a message when they have completed their tasks or require guidance. There is no need to poll for their responses.", id, type_name, role))
+    // the prompt reaches the subagent as a message from its parent
+    inbox.push(prompt::system_message(env.agent, PRIORITY_HIGH, prompt, &prompt::utc_now()));
+    hub.spawn_node(n, Some(Input::Wake));
+    let rec = Json::obj().with("conversationId", id.as_str()).with("logAbsoluteUri", transcript_uri(env, &id)).with("workspaceUris", Json::Arr(vec![prompt::file_uri(env.cwd).into()]));
+    Ok(format!("Created the following subagent:\n{}\nThe subagent will send you a message when it has completed its task or requires guidance. There is no need to poll for its response.", prompt::protojson(&rec, 0)))
+}
+
+/// agy's transcript of a conversation (named in its texts; not written here).
+fn transcript_uri(env: &Env, id: &str) -> String {
+    prompt::file_uri(&env.cfg.app_data_dir.join("brain").join(id).join(".system_generated").join("logs").join("transcript.jsonl"))
+}
+
+/// agy's `ask_question` result: `A<n>: <answer>` per question (several choices joined by `, `,
+/// a question without an answer `User Skipped` — both inferred).
+fn answer_text(n: usize, answers: &Json) -> String {
+    (0..n)
+        .map(|i| {
+            let a = match answers.as_arr().and_then(|a| a.get(i)).and_then(|a| a.as_arr()) {
+                Some(v) => v.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(", "),
+                None => "User Skipped".to_string(),
+            };
+            format!("A{}: {}", i + 1, a)
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 pub fn define(env: &Env, a: &Json) -> Result<String, String> {
@@ -272,19 +294,29 @@ pub fn define(env: &Env, a: &Json) -> Result<String, String> {
     let mut types = env.hub.types.lock().unwrap();
     types.retain(|x| x.name != t.name);
     types.push(t);
-    Ok(format!("Defined subagent {}. Invoke it with invoke_subagent using TypeName {:?}.", name, name))
+    Ok(format!("Subagent {} defined successfully. It can now be invoked via invoke_subagent.", Json::Str(name.to_string()).to_string()))
 }
 
 pub fn manage(env: &Env, a: &Json) -> Result<String, String> {
     let action = s(a, "Action").filter(|x| !x.is_empty()).ok_or("Action is required")?;
     let hub = env.hub;
-    let mine: Vec<Arc<Node>> = hub.nodes.lock().unwrap().iter().filter(|n| n.parent == env.agent).cloned().collect();
+    let mine: Vec<Arc<Node>> = hub.nodes.lock().unwrap().iter().filter(|n| n.parent == env.agent && !n.killed.load(Ordering::SeqCst)).cloned().collect();
+    let killed = |ns: &[&Arc<Node>]| format!("Successfully killed {} subagent(s) and their descendants.\nKilled roles: {}", ns.len(), ns.iter().map(|n| n.role.as_str()).collect::<Vec<_>>().join(", "));
     match action {
         "list" => {
-            if mine.is_empty() {
-                return Ok("No subagents.".into());
-            }
-            Ok(mine.iter().map(|n| format!("- {} (type: {}, role: {}): {}", n.id, n.type_name, n.role, n.status())).collect::<Vec<_>>().join("\n"))
+            let v: Vec<Json> = mine
+                .iter()
+                .map(|n| {
+                    Json::obj()
+                        .with("role", n.role.as_str())
+                        .with("type", n.type_name.as_str())
+                        .with("conversationId", n.id.as_str())
+                        .with("transcript", transcript_uri(env, &n.id))
+                        .with("state", n.status())
+                        .with("lastStepTime", prompt::rfc3339(n.last.load(Ordering::SeqCst) as i64, 0, true))
+                })
+                .collect();
+            Ok(format!("You have {} active subagent(s):\n{}", v.len(), prompt::go_json(&Json::Arr(v))))
         }
         "kill" => {
             let ids: Vec<String> = a.get("ConversationIds").and_then(|v| v.as_arr()).map(|v| v.iter().filter_map(|x| x.as_str().map(|y| y.to_string())).collect()).unwrap_or_default();
@@ -293,17 +325,18 @@ pub fn manage(env: &Env, a: &Json) -> Result<String, String> {
             }
             let mut done = Vec::new();
             for id in &ids {
-                let n = mine.iter().find(|n| &n.id == id).ok_or_else(|| format!("subagent {} not found", id))?;
-                hub.kill(n);
-                done.push(id.as_str());
+                done.push(mine.iter().find(|n| &n.id == id).ok_or_else(|| format!("subagent {} not found", id))?);
             }
-            Ok(format!("Killed subagents: {}", done.join(", ")))
+            for n in &done {
+                hub.kill(n);
+            }
+            Ok(killed(&done))
         }
         "kill_all" => {
             for n in &mine {
                 hub.kill(n);
             }
-            Ok(format!("Killed {} subagents.", mine.iter().filter(|n| n.killed.load(Ordering::SeqCst)).count()))
+            Ok(killed(&mine.iter().collect::<Vec<_>>()))
         }
         x => Err(format!("unknown Action {:?}", x)),
     }
@@ -316,6 +349,6 @@ pub fn send_message(env: &Env, a: &Json) -> Result<String, String> {
         return Err("cannot send a message to yourself".into());
     }
     let inbox = env.hub.route(to).ok_or_else(|| format!("no agent with conversation ID {}", to))?;
-    inbox.message(env.agent, PRIORITY_NORMAL, msg);
-    Ok(format!("Sent message to {}: {}", to, msg))
+    inbox.message(env.agent, PRIORITY_HIGH, msg);
+    Ok(format!("Message sent to {}.", Json::Str(to.to_string()).to_string()))
 }

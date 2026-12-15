@@ -6,7 +6,7 @@
 # capture side and printed; anything else fails the run. A second pass with
 # --function-response-role model must match agy's functionResponse form too.
 #
-#   scripts/compare-agy.sh [edit|tools|compact ...]      env: MH_BIN
+#   scripts/compare-agy.sh [edit|tools|compact|files|files2|bg|sub|ask|compact2 ...]   env: MH_BIN
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 MH_BIN=${MH_BIN:-$here/target/release/minimal-harness-agy}

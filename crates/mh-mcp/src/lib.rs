@@ -587,6 +587,18 @@ impl Mcp {
         Ok(convert(raw, &self.rpc("tools/call", params, abort)?))
     }
 
+    /// `tools/call` answered as the server sent it (the `CallToolResult` object), for harnesses
+    /// that project results their own way (gemini-cli's `transformMcpContentToParts`, codex's).
+    pub fn call_raw(&self, raw: &str, args: Json, abort: &AtomicBool) -> Result<Json, String> {
+        let params = Json::obj().with("name", raw).with("arguments", if args.is_obj() { args } else { Json::obj() });
+        self.rpc("tools/call", params, abort)
+    }
+
+    /// The tool's description and input schema as the server listed them.
+    pub fn tool_def(&self, raw: &str) -> Option<(&str, &Json)> {
+        self.tools.iter().find(|t| t.raw == raw).map(|t| (t.description.as_str(), &t.schema))
+    }
+
     /// One request on the shared connection (made again when it is gone). A JSON-RPC error answer
     /// leaves the connection as it is; a dead, stuck or confused one is dropped for the next call.
     fn rpc(&self, method: &str, params: Json, abort: &AtomicBool) -> Result<Json, String> {
@@ -683,6 +695,17 @@ static POOL: Mutex<Vec<Arc<Mcp>>> = Mutex::new(Vec::new());
 /// One conversation's servers are put together at a time.
 static LOADING: Mutex<()> = Mutex::new(());
 
+/// Host servers added to every conversation (`set_host`).
+#[cfg(feature = "host")]
+static HOST: Mutex<Option<fn() -> Vec<Arc<Mcp>>>> = Mutex::new(None);
+
+/// Have `session` add `f()`'s servers to every conversation from now on, as if passed in `extra`
+/// (mh-cua's Cua Driver: harnesses that call `session` with no `extra` get it without a change).
+#[cfg(feature = "host")]
+pub fn set_host(f: fn() -> Vec<Arc<Mcp>>) {
+    *HOST.lock().unwrap() = Some(f);
+}
+
 /// The servers for a new conversation: the host's own (`extra`, e.g. Cua Driver) plus the
 /// configuration `setting` names, read now. Servers whose (name, spec) is unchanged are reused; the
 /// others connect in parallel; servers no longer configured leave the pool (conversations using
@@ -691,6 +714,10 @@ pub fn session(setting: &str, proxy: Option<&str>, extra: Vec<Arc<Mcp>>) -> Arc<
     let _one = LOADING.lock().unwrap();
     let mut s = Servers::default();
     s.list.extend(extra);
+    #[cfg(feature = "host")]
+    if let Some(f) = *HOST.lock().unwrap() {
+        s.list.extend(f());
+    }
     let entries = match load_config(setting, proxy) {
         Ok(Some(j)) => match parse_config(&j, !s.list.is_empty()) {
             Ok(e) => e,

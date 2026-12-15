@@ -1,9 +1,10 @@
 //! The agent loop. Each step claims the inbox (each message its own user content), sends the
 //! request, records the model's content, runs its function calls in order and records each
 //! response — `Created At: <local>\nCompleted At: <local>\n<body>` on success, `Encountered
-//! error in tool execution: <msg>` on failure — until a step has no call. `/compact` and a
-//! prompt over `compact_at` tokens run agy's checkpoint request and replace the history with a
-//! compacted-history message.
+//! error in tool execution: <msg>` on failure — until a step has no call. Messages that arrived
+//! before a call started are appended to its response (as agy does). `/compact` and a prompt over
+//! `compact_at` tokens run agy's checkpoint request and replace the history with agy's
+//! `<CONTEXT_SUMMARY>`.
 
 use crate::prompt::{self, Vars};
 use crate::sub::{Hub, TypeDef};
@@ -36,8 +37,22 @@ pub struct Agent {
     pub inbox: Arc<Inbox>,
     pub cwd: PathBuf,
     pub totals: Usage,
+    /// The next step index (agy's trajectory: user input, model response, tool call and system
+    /// message each take one); a background task is named after its call's step.
+    pub steps: usize,
+    /// Every user request's text (the checkpoint lists the last ten).
+    requests: Vec<String>,
     last_prompt: u64,
     announced: bool,
+}
+
+/// The `define_subagent` type's tools: agy's (captured, no Enable flags) in its order, then what
+/// the flags grant (inferred order).
+const SUB_BASE: [&str; 5] = ["send_message", "read_file", "list_resources", "read_resource", "manage_task"];
+
+fn request_text(t: &str) -> Option<&str> {
+    let r = t.strip_prefix("<USER_REQUEST>\n")?;
+    Some(&r[..r.find("\n</USER_REQUEST>")?])
 }
 
 fn write_tools(n: &str) -> bool {
@@ -65,25 +80,30 @@ impl Agent {
         hub.register(id, inbox.clone());
         let c = cfg.clone();
         let tools = prompt::tool_defs(&|n| Self::mcp_admitted(&c, n));
-        Agent { system: Self::render(&cfg, id), llm: cfg.llm.clone(), effort: cfg.effort.clone(), cwd: cfg.workdir.clone(), cfg, hub, id: id.into(), root: true, tools, history: Vec::new(), inbox, totals: Usage::default(), last_prompt: 0, announced: false }
+        Agent { system: Self::render(&cfg, id), llm: cfg.llm.clone(), effort: cfg.effort.clone(), cwd: cfg.workdir.clone(), cfg, hub, id: id.into(), root: true, tools, history: Vec::new(), inbox, totals: Usage::default(), steps: 0, requests: Vec::new(), last_prompt: 0, announced: false }
     }
 
-    /// A subagent: `kind` None is `self` (the parent's prompt and tools).
-    pub fn child(cfg: Arc<Cfg>, hub: Arc<Hub>, id: &str, inbox: Arc<Inbox>, kind: Option<&TypeDef>, llm: Option<Arc<dyn Provider>>) -> Agent {
+    /// A subagent of `parent`: `kind` None is `self` (the parent's prompt and tools).
+    pub fn child(cfg: Arc<Cfg>, hub: Arc<Hub>, id: &str, parent: &str, inbox: Arc<Inbox>, kind: Option<&TypeDef>, llm: Option<Arc<dyn Provider>>) -> Agent {
         let c = cfg.clone();
+        let root = Self::render(&cfg, id);
         let (system, tools) = match kind {
-            None => (Self::render(&cfg, id), prompt::tool_defs(&|n| Self::mcp_admitted(&c, n))),
+            None => (prompt::subagent_system(&root, None, parent), prompt::tool_defs(&|n| Self::mcp_admitted(&c, n))),
             Some(t) => {
                 let t2 = t.clone();
-                (t.system.clone(), prompt::tool_defs(&|n| matches!(n, "read_file" | "send_message") || (t2.write && write_tools(n)) || (t2.mcp && mcp_tools(n) && Self::mcp_admitted(&c, n)) || (t2.sub && sub_tools(n))))
+                let mut tools = prompt::tool_defs(&|n| (SUB_BASE.contains(&n) && Self::mcp_admitted(&c, n)) || (t2.write && write_tools(n)) || (t2.mcp && mcp_tools(n) && Self::mcp_admitted(&c, n)) || (t2.sub && sub_tools(n)));
+                tools.sort_by_key(|d| SUB_BASE.iter().position(|b| *b == d.name).unwrap_or(SUB_BASE.len()));
+                (prompt::subagent_system(&root, Some(&t.system), parent), tools)
             }
         };
-        Agent { system, tools, llm: llm.unwrap_or_else(|| cfg.llm.clone()), effort: cfg.effort.clone(), cwd: cfg.workdir.clone(), cfg, hub, id: id.into(), root: false, history: Vec::new(), inbox, totals: Usage::default(), last_prompt: 0, announced: true }
+        Agent { system, tools, llm: llm.unwrap_or_else(|| cfg.llm.clone()), effort: cfg.effort.clone(), cwd: cfg.workdir.clone(), cfg, hub, id: id.into(), root: false, history: Vec::new(), inbox, totals: Usage::default(), steps: 0, requests: Vec::new(), last_prompt: 0, announced: true }
     }
 
     /// Resume a conversation.
     pub fn restore(&mut self, h: Vec<Msg>) {
         self.announced = self.announced || !h.is_empty();
+        self.steps = h.len();
+        self.requests = h.iter().filter_map(|m| if let Msg::User(t) = m { t.first().and_then(|t| request_text(t)).map(|r| r.to_string()) } else { None }).collect();
         self.history = h;
     }
 
@@ -104,6 +124,8 @@ impl Agent {
         if let Input::User { text, images } = input {
             if text.trim() == "/compact" && images.is_empty() {
                 self.history.push(Msg::User(vec![prompt::user_request("/compact", &prompt::local_now(), None)]));
+                self.requests.push("/compact".into());
+                self.steps += 1;
                 return self.compact(true, abort, on);
             }
             let model = if self.announced {
@@ -113,6 +135,8 @@ impl Agent {
                 Some(prompt::model_display(self.llm.model(), &self.effort))
             };
             let t = prompt::user_request(&text, &prompt::local_now(), model.as_deref());
+            self.requests.push(text.clone());
+            self.steps += 1;
             if images.is_empty() {
                 self.history.push(Msg::User(vec![t]));
             } else {
@@ -147,9 +171,17 @@ impl Agent {
     }
 
     fn run(&mut self, abort: &AtomicBool, on: &mut dyn FnMut(Json)) -> Result<(), String> {
+        // Messages are their own user contents only at the start of a turn; once it runs they
+        // ride on the next tool response (agy: a task's cancel message from manage_task kill
+        // went out with the following run_command's response, not between the steps), and
+        // what is left when the turn ends opens the next one.
+        let mut start = true;
         loop {
-            for m in self.inbox.take() {
-                self.history.push(Msg::User(vec![m]));
+            if std::mem::take(&mut start) {
+                for m in self.inbox.take() {
+                    self.history.push(Msg::User(vec![m]));
+                    self.steps += 1;
+                }
             }
             if abort.load(Ordering::Relaxed) {
                 return Err(ABORTED.into());
@@ -161,6 +193,7 @@ impl Agent {
             let r = self.request(Purpose::Step, &msgs, abort, on);
             self.history = msgs;
             let blocks = r?;
+            self.steps += 1;
             let calls: Vec<(String, String, String)> = blocks.iter().filter_map(|b| if let Block::ToolCall { id, name, args } = b { Some((id.clone(), name.clone(), args.clone())) } else { None }).collect();
             self.history.push(Msg::Assistant(blocks));
             if calls.is_empty() {
@@ -173,18 +206,30 @@ impl Agent {
                     _ => Json::obj(),
                 };
                 let t0 = prompt::local_now();
+                let step = self.steps;
+                self.steps += 1;
+                // messages that arrived before the call started go out with its response
+                let pending = self.inbox.take();
                 let r = if abort.load(Ordering::Relaxed) {
                     Err(ABORTED.to_string())
                 } else if !self.tools.iter().any(|t| t.name == name) {
                     Err(format!("tool {} is not available", name))
                 } else {
-                    let env = Env { cfg: &self.cfg, hub: &self.hub, agent: &self.id, inbox: &self.inbox, cwd: &self.cwd, abort };
+                    let env = Env { step, cfg: &self.cfg, hub: &self.hub, agent: &self.id, inbox: &self.inbox, cwd: &self.cwd, abort };
                     tools::run(&env, &name, &a)
                 };
-                let (content, is_error) = match r {
-                    Ok(b) => (format!("Created At: {}\nCompleted At: {}\n{}", t0, prompt::local_now(), b), false),
+                let (mut content, is_error) = match r {
+                    Ok(b) => match b.strip_prefix(tools::UNSTAMPED) {
+                        Some(raw) => (raw.to_string(), false),
+                        None => (format!("Created At: {}\nCompleted At: {}\n{}", t0, prompt::local_now(), b), false),
+                    },
                     Err(e) => (format!("Encountered error in tool execution: {}", e), true),
                 };
+                for m in pending {
+                    content.push_str("\n\n");
+                    content.push_str(&m);
+                    self.steps += 1;
+                }
                 on(Json::obj().with("t", "tool_result").with("id", id.as_str()).with("content", content.as_str()).with("is_error", is_error));
                 self.history.push(Msg::Tool { id, content, is_error, parts: Vec::new() });
             }
@@ -192,60 +237,32 @@ impl Agent {
     }
 
     /// agy's checkpoint: the history plus the checkpoint prompt (`maxOutputTokens` 32768, same
-    /// system and tools); the summary replaces the history. The compacted form follows agy's
-    /// `<COMPACTED_HISTORY>` strings (its exact layout was not captured).
+    /// system and tools); the model's summary replaces the history as agy's `<CONTEXT_SUMMARY>`
+    /// (captured for `/compact`; without its `# Conversation Logs` pointer to agy's transcript
+    /// files, which are not written here).
     pub fn compact(&mut self, on_demand: bool, abort: &AtomicBool, on: &mut dyn FnMut(Json)) -> Result<(), String> {
+        let now = match self.history.last() {
+            Some(Msg::User(t)) if on_demand => t[0].split("The current local time is: ").nth(1).and_then(|r| r.split(".\n").next()).map(|x| x.to_string()).unwrap_or_else(prompt::local_now),
+            _ => prompt::local_now(),
+        };
         let mut msgs = self.history.clone();
         msgs.push(Msg::User(vec![prompt::checkpoint_prompt(on_demand)]));
         let blocks = self.request(Purpose::Compaction, &msgs, abort, on)?;
+        self.steps += 1;
         let summary: String = blocks.iter().filter_map(|b| if let Block::Text(t) = b { Some(t.as_str()) } else { None }).collect();
         if summary.trim().is_empty() {
             return Err("checkpoint request returned no summary".into());
         }
-        let user_text = |m: &Msg| -> Option<String> {
-            match m {
-                Msg::User(t) => Some(t.join("\n")),
-                Msg::UserParts(ps) => Some(ps.iter().filter_map(|p| if let Part::Text(t) = p { Some(t.as_str()) } else { None }).collect::<Vec<_>>().join("\n")),
-                _ => None,
-            }
-        };
-        let users: Vec<String> = self.history.iter().filter_map(user_text).filter(|t| t.starts_with("<USER_REQUEST>") || t.starts_with("<COMPACTED_HISTORY>")).collect();
-        let first = users.first().cloned().unwrap_or_default();
-        let mut steps = 0;
-        let mut log = Vec::new();
-        for m in &self.history {
-            if let Msg::Assistant(bs) = m {
-                steps += 1;
-                for b in bs {
-                    if let Block::ToolCall { name, args, .. } = b {
-                        let mut a: String = args.chars().take(200).collect();
-                        if a.len() < args.len() {
-                            a.push('…');
-                        }
-                        log.push(format!("- STEP_{}: {} {}", steps, name, a));
-                    }
-                }
-            }
+        let mut s = format!("{}\nThis summary was generated at {}.\n\n{}", prompt::SUMMARY_HEAD, now, prompt::USER_REQUESTS_HEAD);
+        let skip = self.requests.len().saturating_sub(prompt::MAX_USER_REQUESTS);
+        for (i, r) in self.requests[skip..].iter().enumerate() {
+            s.push_str(&format!("{}. {}\n", i + 1, r));
         }
-        let mut s = format!("<COMPACTED_HISTORY>\n{}\n\n# Initial User Request\n{}\n\n# Checkpoint Summary\n{}\n", prompt::COMPACTED_HEAD.replace("%d", &steps.to_string()), first, summary.trim_end());
-        if users.len() > 1 {
-            s.push_str("\n# User Messages\n");
-            for u in &users[1..] {
-                s.push_str(u);
-                s.push('\n');
-            }
+        s.push_str(&format!("\n# Previous Session Summary:\n{}\n", summary));
+        if let Some(t) = self.hub.tasks.snapshot(&self.id) {
+            s.push_str(&format!("\n{}\n{}\n", prompt::RUNNING_TASKS_HEAD, t));
         }
-        if !log.is_empty() {
-            s.push_str("\n# Action Log\n");
-            s.push_str(&log.join("\n"));
-            s.push('\n');
-        }
-        if let Some(t) = self.hub.tasks.table(&self.id) {
-            s.push('\n');
-            s.push_str(prompt::RUNNING_TASKS_HEAD);
-            s.push_str(&t);
-        }
-        s.push_str("</COMPACTED_HISTORY>");
+        s.push_str("</CONTEXT_SUMMARY>");
         let shadowed = self.history.len();
         self.history = vec![Msg::User(vec![s])];
         let prompt_tokens = self.last_prompt;
@@ -324,7 +341,10 @@ pub mod tests {
         assert_eq!(seen[1].1, 4);
         assert!(seen[1].2.ends_with("ON-DEMAND COMPACTION:\nThe user triggered this compaction. Follow any instructions in their latest message, if present."));
         match &a.history[..] {
-            [Msg::User(t)] => assert!(t[0].starts_with("<COMPACTED_HISTORY>\nSteps up to STEP_1 were compacted") && t[0].contains("<summary>S</summary>")),
+            [Msg::User(t)] => {
+                assert!(t[0].starts_with("<CONTEXT_SUMMARY>\nThe following is a summary of the conversation history that has been truncated to fit within the context window:\n\nThis summary was generated at "), "{}", t[0]);
+                assert!(t[0].ends_with(".\n\n# User Requests\nThe following were the most recent user requests in chronological order:\n1. task\n2. /compact\n\n# Previous Session Summary:\n<summary>S</summary>\n</CONTEXT_SUMMARY>"), "{}", t[0]);
+            }
             _ => panic!("history not compacted"),
         }
         let _ = std::fs::remove_dir_all(&dir);
