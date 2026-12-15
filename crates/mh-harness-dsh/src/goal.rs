@@ -8,7 +8,7 @@
 //! - activation (armed/disarmed) is runtime only: errors, max-tokens endings and stops outside a
 //!   round disarm; a stopped round pauses the goal (only a human can resume a paused goal).
 
-use crate::json::Json;
+use mh_core::json::Json;
 
 pub const DEFAULT_MAX_ROUNDS: u64 = 256;
 pub const BLOCKED_AFTER: u64 = 3;

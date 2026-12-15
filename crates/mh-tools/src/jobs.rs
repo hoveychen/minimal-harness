@@ -145,7 +145,8 @@ impl Job {
         self.wait_inner(timeout, abort, true)
     }
 
-    fn wait_inner(&self, timeout: Duration, abort: Option<&AtomicBool>, awaits: bool) -> bool {
+    #[doc(hidden)]
+    pub fn wait_inner(&self, timeout: Duration, abort: Option<&AtomicBool>, awaits: bool) -> bool {
         let awaits = awaits as usize;
         let deadline = Instant::now() + timeout;
         let mut s = self.st.lock().unwrap();

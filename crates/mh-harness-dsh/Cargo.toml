@@ -1,0 +1,14 @@
+[package]
+name = "mh-harness-dsh"
+description = "minimal-harness dsh-like harness: dsh 0.2.1's system prompt, tools, loop, compaction, subagents, plan mode and goals"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mh-core = { path = "../mh-core" }
+mh-tools = { path = "../mh-tools" }
+mh-mcp = { path = "../mh-mcp" }
+
+[dev-dependencies]
+mh-provider = { path = "../mh-provider" }

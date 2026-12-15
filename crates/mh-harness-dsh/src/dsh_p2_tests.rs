@@ -4,8 +4,8 @@
 
 use crate::agent::Agent;
 use crate::config::Config;
-use crate::json::Json;
-use crate::llm::{Block, Msg, Stop};
+use mh_core::json::Json;
+use mh_core::msg::{Block, Msg, Stop};
 use crate::{goal, plan, skill, subagent, tools};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -51,12 +51,11 @@ fn between<'a>(s: &'a str, a: &str, b: &str) -> &'a str {
 }
 
 fn agent(workdir: &str) -> Agent {
-    let (mut cfg, _) = Config::load(&[]).unwrap();
+    let mut cfg = Config::default();
     cfg.workdir = workdir.into();
     cfg.proxy = None;
-    cfg.model = "deepseek-flash".into();
     // no MCP: the driver and the server pool are process-wide and would leak between tests
-    Agent::with_mcp(cfg, "session-test", std::sync::Arc::new(crate::mcp::Servers::default()))
+    Agent::with_mcp(cfg, crate::agent::tests::test_llm(), "session-test", std::sync::Arc::new(mh_mcp::Servers::default()))
 }
 
 fn out(r: Result<String, String>) -> (String, bool) {
@@ -101,7 +100,7 @@ fn subagent_settlements_and_controls() {
     }
     let none = subagent::settlement_message("c", &[Msg::Assistant(vec![Block::ToolCall { id: "1".into(), name: "read".into(), args: "{}".into() }])], Some(Stop::ToolUse), &Ok(()));
     assert_eq!(none, ["Background subagent c finished and will do no further work unless you send it more.", "It left no closing message."]);
-    assert_eq!(subagent::settlement_message("c", &[], None, &Err(crate::llm::ABORTED.into()))[0], "Background subagent c was stopped before it finished.");
+    assert_eq!(subagent::settlement_message("c", &[], None, &Err(mh_core::msg::ABORTED.into()))[0], "Background subagent c was stopped before it finished.");
 
     let b = cap!("fork/req06.json");
     let t = texts(&b, -1);

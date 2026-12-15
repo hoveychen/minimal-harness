@@ -6,7 +6,7 @@ use mh_tools::bash::pwsh_def;
     fn pwsh_definition_from_bash() {
         let defs = crate::tools::defs();
         let bash = defs.iter().find(|t| t.name == "bash" || t.name == "pwsh").unwrap();
-        let bash = if bash.name == "bash" { bash.clone() } else { return };
+        let bash = if bash.name == "bash" { bash } else { return };
         let p = pwsh_def(&bash);
         assert_eq!(p.name, "pwsh");
         let props = p.schema.get("properties").unwrap();

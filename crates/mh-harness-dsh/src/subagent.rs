@@ -16,8 +16,8 @@
 
 use crate::agent::{rand64, Agent};
 use crate::config::Config;
-use crate::json::Json;
-use crate::llm::{self, Block, Msg, Stop};
+use mh_core::json::Json;
+use mh_core::msg::{Block, Msg, Stop, ABORTED};
 use crate::tools::jobs::Jobs;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
@@ -76,7 +76,7 @@ impl Tree {
     /// Attach a root agent (depth 0) to this tree.
     pub fn attach_root(self: &Arc<Self>, agent: &mut Agent) {
         let inbox = agent.ctx.jobs.clone();
-        agent.ctx.sub = Some(Arc::new(Link { id: agent.client.session_id.clone(), depth: 0, tree: Arc::downgrade(self), inbox, parent: None }));
+        agent.ctx.sub = Some(Arc::new(Link { id: agent.session_id.clone(), depth: 0, tree: Arc::downgrade(self), inbox, parent: None }));
     }
 
     pub fn nodes(&self) -> Vec<Arc<Node>> {
@@ -199,7 +199,7 @@ pub fn settlement_message(child: &str, activation: &[Msg], stop: Option<Stop>, r
     let summary = match r {
         Ok(()) if stop == Some(Stop::MaxTokens) => format!("{} ran out of room before it finished.", subject),
         Ok(()) => format!("{} finished and will do no further work unless you send it more.", subject),
-        Err(e) if e == llm::ABORTED => format!("{} was stopped before it finished.", subject),
+        Err(e) if e == ABORTED => format!("{} was stopped before it finished.", subject),
         Err(_) => format!("{} failed before it finished.", subject),
     };
     // the activation's output: the text blocks of its final assistant message
@@ -220,7 +220,7 @@ pub fn settlement_message(child: &str, activation: &[Msg], stop: Option<Stop>, r
         out.extend(closing);
     }
     if let Err(e) = r {
-        if e != llm::ABORTED {
+        if e != ABORTED {
             out.push(limit_diagnostic(e));
         }
     }
@@ -299,11 +299,10 @@ pub fn delegate(ctx: &crate::tools::Ctx, cfg: &Config, seed: (&str, &[Msg]), for
     } else {
         ccfg.workdir = ctx.cwd();
     }
-    ccfg.dump_requests = cfg.dump_requests.clone();
     let id = uuid4();
     let label = args.str("description").unwrap_or("").to_string();
     let prompt = args.str("prompt").unwrap_or("").to_string();
-    let mut agent = Agent::with_mcp(ccfg, &id, ctx.mcp.clone());
+    let mut agent = Agent::with_mcp(ccfg, ctx.llm.clone(), &id, ctx.mcp.clone());
     agent.ctx.goal.lock().unwrap().root = false;
     if fork {
         // a fork replays the caller's completed turns and keeps its logged plan mode. dsh's seed
