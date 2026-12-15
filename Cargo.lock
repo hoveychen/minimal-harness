@@ -52,6 +52,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "mh-siwc"
+version = "0.1.0"
+dependencies = [
+ "mh-core",
+ "mh-harness-dsh",
+]
+
+[[package]]
 name = "mh-tls"
 version = "0.1.0"
 
@@ -71,6 +79,7 @@ dependencies = [
  "mh-core",
  "mh-harness-dsh",
  "mh-provider",
+ "mh-siwc",
  "mh-tools",
 ]
 

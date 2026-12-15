@@ -15,9 +15,12 @@ default = ["tls"]
 tls = ["mh-core/tls"]
 # DeepSeek's OpenAI-compatible chat route (--protocol chat)
 chat = ["mh-provider/chat"]
+# ChatGPT plan provider (Sign in with ChatGPT): --provider chatgpt and the login/accounts/models/refresh/logout subcommands
+chatgpt = ["dep:mh-siwc"]
 
 [dependencies]
 mh-core = { path = "../mh-core" }
 mh-provider = { path = "../mh-provider", default-features = false }
 mh-tools = { path = "../mh-tools" }
 mh-harness-dsh = { path = "../mh-harness-dsh" }
+mh-siwc = { path = "../mh-siwc", optional = true }
