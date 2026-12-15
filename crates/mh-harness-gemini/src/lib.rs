@@ -11,7 +11,10 @@
 pub mod agent;
 pub mod compress;
 pub mod context;
+pub mod edit;
+pub mod grep;
 pub mod prompt;
+pub mod shell;
 pub mod tools;
 
 pub use agent::{Agent, Config};

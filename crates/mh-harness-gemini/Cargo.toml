@@ -9,6 +9,12 @@ license.workspace = true
 name = "minimal-harness-gemini"
 path = "src/main.rs"
 
+[features]
+default = ["tls"]
+tls = ["mh-core/tls"]
+
 [dependencies]
 mh-core = { path = "../mh-core" }
 mh-provider-gemini = { path = "../mh-provider-gemini" }
+mh-tools = { path = "../mh-tools" }
+regex-lite = { workspace = true }

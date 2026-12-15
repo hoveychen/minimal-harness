@@ -25,6 +25,8 @@ version = "0.1.0"
 dependencies = [
  "mh-core",
  "mh-provider-gemini",
+ "mh-tools",
+ "regex-lite",
 ]
 
 [[package]]
