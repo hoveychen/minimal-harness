@@ -12,6 +12,7 @@
 #
 #   scripts/compare-codex.sh [run1|run2|unk|plan ...]      env: MH_BIN, PORT
 set -euo pipefail
+export PYTHONDONTWRITEBYTECODE=1
 here=$(cd "$(dirname "$0")/.." && pwd)
 MH_BIN=${MH_BIN:-$here/target/release/minimal-harness-codex}
 F=$here/crates/mh-harness-codex/tests/fixtures
