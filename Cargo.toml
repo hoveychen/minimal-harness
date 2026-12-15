@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/mh-tls", "crates/mh-core", "crates/mh-provider", "crates/mh-tools", "crates/mh-mcp", "crates/mh-harness-dsh", "crates/minimal-harness-dsh", "crates/mh-siwc"]
+members = ["crates/mh-tls", "crates/mh-core", "crates/mh-provider", "crates/mh-tools", "crates/mh-mcp", "crates/mh-harness-dsh", "crates/minimal-harness-dsh", "crates/mh-siwc", "crates/mh-provider-gemini", "crates/mh-harness-gemini", "crates/minimal-harness-gemini"]
 
 [workspace.package]
 version = "0.1.0"

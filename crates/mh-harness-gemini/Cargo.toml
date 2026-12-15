@@ -1,0 +1,12 @@
+[package]
+name = "mh-harness-gemini"
+description = "minimal-harness gemini-cli-like harness (agy-like): gemini-cli's loop, system prompt and tools on Gemini models"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mh-core = { path = "../mh-core" }
+mh-provider-gemini = { path = "../mh-provider-gemini" }
+mh-tools = { path = "../mh-tools" }
+regex-lite = { workspace = true }

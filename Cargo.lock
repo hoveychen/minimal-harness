@@ -20,6 +20,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "mh-harness-gemini"
+version = "0.1.0"
+dependencies = [
+ "mh-core",
+ "mh-provider-gemini",
+ "mh-tools",
+ "regex-lite",
+]
+
+[[package]]
 name = "mh-mcp"
 version = "0.1.0"
 dependencies = [
@@ -29,6 +39,13 @@ dependencies = [
 
 [[package]]
 name = "mh-provider"
+version = "0.1.0"
+dependencies = [
+ "mh-core",
+]
+
+[[package]]
+name = "mh-provider-gemini"
 version = "0.1.0"
 dependencies = [
  "mh-core",
@@ -64,6 +81,15 @@ dependencies = [
  "mh-provider",
  "mh-siwc",
  "mh-tools",
+]
+
+[[package]]
+name = "minimal-harness-gemini"
+version = "0.1.0"
+dependencies = [
+ "mh-core",
+ "mh-harness-gemini",
+ "mh-provider-gemini",
 ]
 
 [[package]]

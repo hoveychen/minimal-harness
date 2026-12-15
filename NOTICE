@@ -2,5 +2,8 @@ minimal-harness reproduces prompts, tool descriptions and behaviour from these p
 
 - DeepSeek Harness (dsh), https://github.com/deepseek-ai/deepseek-harness — MIT License
 - OpenAI Codex CLI, https://github.com/openai/codex — Apache License 2.0
+- Gemini CLI, https://github.com/google-gemini/gemini-cli (commit a637190d, v0.75.0-nightly.20261208)
+  — Apache License 2.0, Copyright Google LLC: system prompt, compression prompt, tool declarations
+  and tool output texts in crates/mh-harness-gemini (see crates/mh-harness-gemini/UPSTREAM.md)
 
 Their copyright notices and licence texts apply to the reproduced material.
