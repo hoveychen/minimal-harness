@@ -17,6 +17,10 @@ use std::sync::{Arc, Mutex};
 /// Protocol revisions we answer with (newest first); the tools, progress and cancellation we use
 /// are in all of them.
 pub const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+/// The stateless revision (no initialize; every request names its version in `_meta`).
+pub const MODERN: [&str; 1] = ["2026-07-28"];
+const PV: &str = "io.modelcontextprotocol/protocolVersion";
+const UNSUPPORTED_VERSION: i64 = -32022;
 
 struct Entry {
     session: Arc<dyn Session>,
@@ -30,7 +34,11 @@ struct Server {
     sessions: Mutex<Vec<Entry>>,
     /// Running calls: (request id as JSON text, session).
     running: Mutex<Vec<(String, Arc<dyn Session>)>>,
+    /// Calls the client cancelled: they get no response (MCP cancellation).
+    cancelled: Mutex<Vec<String>>,
 }
+
+const INSTRUCTIONS: &str = "run hands a coding task to an autonomous agent working on this machine and returns its final message; reply continues that session.";
 
 const EFFORT: &str = r#"{"type":"string","enum":["off","low","high","max"],"description":"Reasoning effort (default: the server's)."}"#;
 
@@ -69,7 +77,7 @@ fn tools() -> Json {
 
 /// Serve until stdin ends; then every session is closed.
 pub fn serve(host: Host, input: impl BufRead, out: Arc<Out>) {
-    let s = Arc::new(Server { host, out, sessions: Mutex::new(Vec::new()), running: Mutex::new(Vec::new()) });
+    let s = Arc::new(Server { host, out, sessions: Mutex::new(Vec::new()), running: Mutex::new(Vec::new()), cancelled: Mutex::new(Vec::new()) });
     rpc::read_lines(input, |m| {
         let m = match m {
             Ok(m) => m,
@@ -91,13 +99,46 @@ pub fn serve(host: Host, input: impl BufRead, out: Arc<Out>) {
                         let key = r.to_string();
                         if let Some((_, x)) = s.running.lock().unwrap().iter().find(|(k, _)| *k == key) {
                             x.interrupt();
+                            s.cancelled.lock().unwrap().push(key);
                         }
                     }
                 }
                 return true;
             }
         };
+        // 2026-07-28: a request that names its version in _meta is served statelessly
+        let meta = params.get("_meta");
+        let modern = meta.and_then(|m| m.str(PV)).map(|v| v.to_string());
+        if let Some(v) = &modern {
+            if !MODERN.contains(&v.as_str()) {
+                let data = Json::obj().with("supported", Json::Arr(MODERN.iter().map(|x| Json::from(*x)).collect())).with("requested", v.as_str());
+                let err = Json::obj().with("code", UNSUPPORTED_VERSION as f64).with("message", "Unsupported protocol version").with("data", data);
+                s.out.send(&Json::obj().with("jsonrpc", "2.0").with("id", id).with("error", err));
+                return true;
+            }
+            if meta.and_then(|m| m.get("io.modelcontextprotocol/clientCapabilities")).is_none() {
+                s.out.send(&rpc::error(id, rpc::INVALID_PARAMS, "missing _meta io.modelcontextprotocol/clientCapabilities"));
+                return true;
+            }
+        }
+        let server_info = Json::obj().with("name", s.host.info.str("name").unwrap_or("minimal-harness")).with("version", s.host.info.str("version").unwrap_or(""));
+        let finish = {
+            let si = server_info.clone();
+            let modern = modern.is_some();
+            move |r: Json| if modern { r.with("resultType", "complete").with("_meta", Json::obj().with("io.modelcontextprotocol/serverInfo", si.clone())) } else { r }
+        };
         match method.as_str() {
+            "server/discover" => {
+                let r = Json::obj()
+                    .with("resultType", "complete")
+                    .with("supportedVersions", Json::Arr(MODERN.iter().map(|x| Json::from(*x)).collect()))
+                    .with("capabilities", Json::obj().with("tools", Json::obj()))
+                    .with("_meta", Json::obj().with("io.modelcontextprotocol/serverInfo", server_info))
+                    .with("instructions", INSTRUCTIONS)
+                    .with("ttlMs", 3_600_000u64)
+                    .with("cacheScope", "public");
+                s.out.send(&rpc::result(id, r));
+            }
             "initialize" => {
                 let asked = params.str("protocolVersion").unwrap_or("");
                 let v = if VERSIONS.contains(&asked) { asked } else { VERSIONS[0] };
@@ -106,16 +147,23 @@ pub fn serve(host: Host, input: impl BufRead, out: Arc<Out>) {
                     .with("protocolVersion", v)
                     .with("capabilities", Json::obj().with("tools", Json::obj()))
                     .with("serverInfo", Json::obj().with("name", name).with("version", s.host.info.str("version").unwrap_or("")))
-                    .with("instructions", "run hands a coding task to an autonomous agent working on this machine and returns its final message; reply continues that session.");
+                    .with("instructions", INSTRUCTIONS);
                 s.out.send(&rpc::result(id, r));
             }
             "ping" => s.out.send(&rpc::result(id, Json::obj())),
-            "tools/list" => s.out.send(&rpc::result(id, Json::obj().with("tools", tools()))),
+            "tools/list" => s.out.send(&rpc::result(id, finish(Json::obj().with("tools", tools())))),
             "tools/call" => {
                 let s2 = s.clone();
                 std::thread::spawn(move || {
                     let r = s2.call_tool(&id, &params);
-                    s2.out.send(&rpc::result(id, r));
+                    let key = id.to_string();
+                    let mut c = s2.cancelled.lock().unwrap();
+                    match c.iter().position(|k| *k == key) {
+                        Some(i) => {
+                            c.remove(i);
+                        }
+                        None => s2.out.send(&rpc::result(id, finish(r))),
+                    }
                 });
             }
             _ => s.out.send(&rpc::error(id, rpc::METHOD_NOT_FOUND, &format!("unknown method {}", method))),
@@ -204,10 +252,15 @@ impl Server {
         }
         let key = id.to_string();
         self.running.lock().unwrap().push((key.clone(), session.clone()));
+        let mut step = 0u64;
+        if let Some(t) = &token {
+            // first: the session, so a cancelled call can still be continued with reply
+            step += 1;
+            self.out.send(&rpc::notification("notifications/progress", Some(Json::obj().with("progressToken", t.clone()).with("progress", step).with("message", format!("session_id: {}", session.id())))));
+        }
         let r = session.start_turn(prompt, &[], p_str(&args, "effort"));
         let mut answer = String::new();
         let mut failed: Option<String> = None;
-        let mut step = 0u64;
         if let Err((_, e)) = r {
             failed = Some(e);
         } else {
