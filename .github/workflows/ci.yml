@@ -55,14 +55,17 @@ jobs:
             get="target/$t/debug/examples/get.exe"
             echo "=== $t"
             for h in expired.badssl.com wrong.host.badssl.com untrusted-root.badssl.com; do
-              if out=$("$get" "$h" 2>&1); then
-                echo "::error::$t $h was ACCEPTED (expected rejection): $out"; fail=1
-              else
+              rc=0; out=$("$get" "$h" 2>&1) || rc=$?
+              # exit 1 = get.rs reported a handshake error; anything else (0, or a crash
+              # status) is a failure of the check.
+              if [ $rc -eq 1 ] && printf '%s' "$out" | grep -q 'handshake error'; then
                 echo "OK rejected $h: $out"
+              else
+                echo "::error::$t $h: expected a handshake error, got exit $rc: $out"; fail=1
               fi
             done
-            out=$("$get" www.google.com 2>&1) || true
-            echo "www.google.com: $out"
+            rc=0; out=$("$get" www.google.com 2>&1) || rc=$?
+            echo "www.google.com (exit $rc): $out"
             if ! printf '%s\n' "$out" | head -1 | grep -q '^HTTP/1\.[01] 200'; then
               echo "::error::$t www.google.com did not return HTTP 200"; fail=1
             fi
