@@ -22,3 +22,6 @@ pub struct Host {
 fn p_str(p: &Json, k: &str) -> Option<String> {
     p.str(k).filter(|s| !s.is_empty()).map(|s| s.to_string())
 }
+
+#[cfg(test)]
+mod tests;
