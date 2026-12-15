@@ -8,3 +8,8 @@ license.workspace = true
 [dependencies]
 mh-core = { path = "../mh-core" }
 mh-tools = { path = "../mh-tools" }
+
+[features]
+# `set_host`: a process-wide source of host servers (mh-cua's Cua Driver) that `session` adds to
+# every conversation. Off in the default builds, so they carry none of it.
+host = []

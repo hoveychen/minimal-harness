@@ -10,6 +10,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "mh-cua"
+version = "0.1.0"
+dependencies = [
+ "mh-core",
+ "mh-mcp",
+]
+
+[[package]]
 name = "mh-harness-agy"
 version = "0.1.0"
 dependencies = [
@@ -42,6 +50,7 @@ name = "mh-harness-gemini"
 version = "0.1.0"
 dependencies = [
  "mh-core",
+ "mh-mcp",
  "mh-provider-gemini",
  "mh-tools",
  "regex-lite",
@@ -102,6 +111,7 @@ name = "minimal-harness-agy"
 version = "0.1.0"
 dependencies = [
  "mh-core",
+ "mh-cua",
  "mh-harness-agy",
  "mh-headless",
  "mh-mcp",
@@ -124,6 +134,7 @@ name = "minimal-harness-dsh"
 version = "0.1.0"
 dependencies = [
  "mh-core",
+ "mh-cua",
  "mh-harness-dsh",
  "mh-headless",
  "mh-provider",
@@ -136,6 +147,7 @@ name = "minimal-harness-gemini"
 version = "0.1.0"
 dependencies = [
  "mh-core",
+ "mh-cua",
  "mh-harness-gemini",
  "mh-provider-gemini",
 ]

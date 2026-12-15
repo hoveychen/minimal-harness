@@ -44,11 +44,13 @@ struct Opts {
     model: String,
     llm_proxy: Option<String>,
     dump: Option<String>,
+    #[cfg(feature = "cua")]
+    cua_driver: String,
     cfg: Config,
 }
 
 fn parse(args: &[String]) -> Result<(Opts, String), String> {
-    let mut o = Opts { base_url: mh_provider_gemini::DEFAULT_BASE_URL.into(), api_key: String::new(), auth: "api-key".into(), model: "gemini-4-neon".into(), llm_proxy: None, dump: None, cfg: Config::default() };
+    let mut o = Opts { base_url: mh_provider_gemini::DEFAULT_BASE_URL.into(), api_key: String::new(), auth: "api-key".into(), model: "gemini-4-neon".into(), llm_proxy: None, dump: None, #[cfg(feature = "cua")] cua_driver: mh_cua::DEFAULT.into(), cfg: Config::default() };
     let mut kv: Vec<(String, String)> = Vec::new();
     for (env, key) in [
         ("GOOGLE_GEMINI_BASE_URL", "base_url"),
@@ -62,6 +64,8 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
         ("MH_EFFORT", "effort"),
         ("MH_CONTEXT_WINDOW", "context_window"),
         ("MH_GEMINI_HOME", "gemini_home"),
+        #[cfg(feature = "cua")]
+        ("MH_CUA_DRIVER", "cua_driver"),
     ] {
         if let Ok(v) = std::env::var(env) {
             kv.push((key.into(), v));
@@ -104,6 +108,8 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
             "effort" => c.effort = v,
             "context_window" => c.context_window = v.parse().map_err(|_| format!("bad context_window: {}", v))?,
             "gemini_home" => c.gemini_home = std::path::PathBuf::from(v),
+            #[cfg(feature = "cua")]
+            "cua_driver" => o.cua_driver = v,
             _ => return Err(format!("unknown option --{}", k.replace('_', "-"))),
         }
     }
@@ -143,6 +149,8 @@ fn main() {
         }
         Some("help") | Some("--help") | Some("-h") => {
             println!("{}", HELP);
+            #[cfg(feature = "cua")]
+            println!("{}", mh_cua::HELP);
             return;
         }
         _ => {
@@ -169,6 +177,8 @@ fn main() {
     if prompt.trim().is_empty() {
         fail("exec needs a prompt".into());
     }
+    #[cfg(feature = "cua")]
+    mh_cua::register(&opts.cua_driver);
     let ok = exec(opts.cfg, Arc::new(c), &prompt);
     std::process::exit(if ok { 0 } else { 1 });
 }
