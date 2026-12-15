@@ -133,6 +133,10 @@ impl Server {
                 self.session(p)?.interrupt_agent(a)?;
                 Ok(ok())
             }
+            "question/answer" => {
+                let q = p.str("id").ok_or((rpc::INVALID_PARAMS, "id is required".to_string()))?;
+                Ok(Json::obj().with("ok", self.session(p)?.answer(q, p.get("answers").unwrap_or(&Json::Null))?))
+            }
             _ => Err((rpc::METHOD_NOT_FOUND, format!("unknown method {}", method))),
         }
     }

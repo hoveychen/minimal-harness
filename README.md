@@ -31,6 +31,8 @@ Status: early work in progress.
 | `mh-provider-gemini` | Gemini API provider (`streamGenerateContent`, AI Studio API key) |
 | `mh-harness-gemini` | the gemini-cli-like harness (prompt, 7 tools, session context, compression); see its `UPSTREAM.md` |
 | `minimal-harness-gemini` | binary: gemini-cli-like harness + Gemini provider, headless |
+| `mh-harness-agy` | the agy-like harness (Antigravity CLI 1.5.12's prompt, 13 tools, message wrapping, checkpoint compaction, subagents); see its `UPSTREAM.md` |
+| `minimal-harness-agy` | binary: agy-like harness + Gemini provider (public API key), headless: `exec`, `stdio`, `mcp` |
 
 ## Usage
 
@@ -63,12 +65,20 @@ Same event stream. Authentication is a Google AI Studio API key; Vertex AI and s
 interface slots only. Google AI Ultra subscribers can claim the monthly Gemini API credit in AI Studio
 and use it through an API key.
 
+```sh
+GEMINI_API_KEY=... minimal-harness-agy exec --workdir . "Fix the failing test ;; /compact"
+```
+
+The agy-like harness speaks to the public Gemini API only (no Cloud Code, no agy sign-in); in `stdio`
+its `ask_question` tool asks through the `question` event and `question/answer`.
+
 Checks: `scripts/size.sh` (1 MiB budget per binary, built with nightly `-Zbuild-std` and
 `panic=immediate-abort`; `MH_TOOLCHAIN=stable` for the plain build; `FEATURES=chatgpt` for the optional provider),
 `scripts/stdio-mock.py` / `scripts/mcp-mock.py` (the `stdio` and `mcp` modes against dongle-agent's mock LLM),
 `scripts/compare-dongle.sh` (request bodies against dongle-agent on the same mock script),
 `scripts/compare-gemini.sh` (request bodies against captured gemini-cli requests on the same mock
-script).
+script), `scripts/compare-agy.sh` (request bodies against captured agy requests, intentional
+differences printed).
 
 ## License
 

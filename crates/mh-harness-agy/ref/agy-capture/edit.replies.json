@@ -1,0 +1,256 @@
+{
+ "stream": [
+  [
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "thoughtSignature": "EoYCCoMCAVjVB3u31f4gF3F7I+RlYPQIPMQRXtZq5WiM+vtdJzAKCbEtx+1r43ptjs2MfS2EUk12zW6C2uHzEKD94lv+968RV1rFmbvqbdl1mO57drgEfTruL51vMO1q5X5hZi048iScWaF+M5r/gKav2A7N/UJWoCPYMc/v+GC5GKKO9k5R08KWW9m1eHj+NzE5yqyiBaBwpvLTug54dHamwtdl4aypU4ch1A26q5UOtvpZWRSBvMHLhaGPpv5BYXHV2TuuZTlENKrpA6YEs2Me1OffhbkMZYAITgP94zrg7U0FsBVpesKB7l920aldrJ9cn3y5pPq9BwudOOS3PiNpJy3FLeaD+g==",
+         "functionCall": {
+          "name": "read_file",
+          "args": {
+           "Path": "<WS>/hello.txt"
+          },
+          "id": "call_8891002493622061774"
+         }
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 9830,
+     "candidatesTokenCount": 32,
+     "totalTokenCount": 9887,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 32
+      }
+     ],
+     "thoughtsTokenCount": 25
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "Hwoha5fhN_qnjdoP_orD-A0"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": ""
+        }
+       ]
+      },
+      "finishReason": "STOP"
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 9830,
+     "candidatesTokenCount": 32,
+     "totalTokenCount": 9887,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 32
+      }
+     ],
+     "thoughtsTokenCount": 25
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "Hwoha5fhN_qnjdoP_orD-A0"
+   }
+  ],
+  [
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "thoughtSignature": "EpoCCpcCAVjVB3s25GG3soIc/arKiVk9ApmDgcEk4OFIQt7VKOxlj+McQZQRj2nD223l6l6fRDiYfaB+hOIrQO7kykBAsit/XzdwzGIANlWXRXGc55LrTjqKjBxbMlQGY3Y7EKB+rCHokbYjMZyNuxWw2j9iefWjnNUsulJgaT7MCS4FiFQWccf8p/6BjvnLJ2S86GZ4Tq8A/kbdcY6350vSfS6fl/GlN8QfMzj0W1npTNnBgrPI+MWIIHhAQuhZhqKl3C5Z6Ew3ZEngfRhtUbctwZD/n679SpK7feOxCsPxBD/9l92uczYpQbph+uZLAycC7jSgGf5Ok9BxSoXG2uuLmnfx2azt2Ps4T+r0gNelCvbt58p3Afd6lbTM",
+         "functionCall": {
+          "name": "edit_file",
+          "args": {
+           "Path": "<WS>/hello.txt",
+           "Target": "hello world",
+           "Replacement": "hello gemini"
+          },
+          "id": "call_16412653470653166483"
+         }
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 9981,
+     "candidatesTokenCount": 46,
+     "totalTokenCount": 10056,
+     "cachedContentTokenCount": 7631,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 46
+      }
+     ],
+     "thoughtsTokenCount": 29
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "Igoha8KWPLHYsNYPuJmB8Ag"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": ""
+        }
+       ]
+      },
+      "finishReason": "STOP"
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 9981,
+     "candidatesTokenCount": 46,
+     "totalTokenCount": 10056,
+     "cachedContentTokenCount": 7631,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 46
+      }
+     ],
+     "thoughtsTokenCount": 29
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "Igoha8KWPLHYsNYPuJmB8Ag"
+   }
+  ],
+  [
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": "Updated ["
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 10166,
+     "candidatesTokenCount": 3,
+     "totalTokenCount": 10184,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 3
+      }
+     ],
+     "thoughtsTokenCount": 15
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "Jgoha-GxCdTTsNYPoo-VyQE"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": "hello.txt](file://<WS>/hello.txt) to change `world"
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 10166,
+     "candidatesTokenCount": 27,
+     "totalTokenCount": 10208,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 27
+      }
+     ],
+     "thoughtsTokenCount": 15
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "Jgoha-GxCdTTsNYPoo-VyQE"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": "` to `gemini`."
+        }
+       ]
+      }
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 10166,
+     "candidatesTokenCount": 32,
+     "totalTokenCount": 10213,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 32
+      }
+     ],
+     "thoughtsTokenCount": 15
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "Jgoha-GxCdTTsNYPoo-VyQE"
+   },
+   {
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "thoughtSignature": "EvsBCvgBAVjVB3sfz4qCNzzyA83yAzt5qmEkQeEHw2z4lesgZJzmO8FzN2HrFUyIcgg4l6ZrgWA5+HmyE3HuGbxdyLdpKAKqcu4h8RJn5XQOj2NKqBVZTYJlL//NgXcWZ5zivxcAMLvOn5mBdjFDCdioKWQY8oXIIqlDzEYoHAatgOa225IMBd/gW2shhSPrig1MJf1T67hDCmDysB1oFIKB8SxsqE9S6w97rOdmIm6medrlSN3ke+2DHn71ay6+wfzVbyw+taStoYIv82z+SeOF1QP5SfBN7jocRKSTE2S4jqL+JcfwiYdgjo6mb4RV8gnvZkzHJGk7ddc15m8=",
+         "text": ""
+        }
+       ]
+      },
+      "finishReason": "STOP"
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 10166,
+     "candidatesTokenCount": 32,
+     "totalTokenCount": 10213,
+     "candidatesTokensDetails": [
+      {
+       "modality": "TEXT",
+       "tokenCount": 32
+      }
+     ],
+     "thoughtsTokenCount": 15
+    },
+    "modelVersion": "gemini-4-neon",
+    "responseId": "Jgoha-GxCdTTsNYPoo-VyQE"
+   }
+  ]
+ ]
+}

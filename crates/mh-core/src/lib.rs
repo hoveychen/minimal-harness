@@ -8,6 +8,7 @@
 //! - [`util`]: ids, time, sha256, base64.
 
 pub mod event;
+pub mod history;
 pub mod http;
 pub mod json;
 pub mod msg;

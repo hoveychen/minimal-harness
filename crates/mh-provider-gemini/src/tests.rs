@@ -286,3 +286,19 @@ fn images_ride_inside_the_function_response() {
         r#"{"parts":[{"functionResponse":{"id":"read_file_1_0","name":"read_file","response":{"output":"Binary content provided (1 item(s))."},"parts":[{"inlineData":{"data":"iVBO","mimeType":"image/png"}}]}}],"role":"user"}"#
     );
 }
+
+#[test]
+fn empty_part_signature_kept_on_request() {
+    let c = |parts: &str| Json::obj().with("candidates", Json::Arr(vec![Json::obj().with("content", Json::obj().with("role", "model").with("parts", Json::parse(parts).unwrap()))]));
+    let chunks = [c(r#"[{"text":"Upd"}]"#), c(r#"[{"text":"ated."}]"#), c(r#"[{"text":"","thoughtSignature":"S"}]"#), Json::parse(r#"{"candidates":[{"finishReason":"STOP"}]}"#).unwrap()];
+    let shape = |keep: bool| {
+        let mut acc = Acc::with_stamp(1);
+        acc.keep_empty_sig = keep;
+        for ch in &chunks {
+            acc.chunk(ch, &mut |_| {}).unwrap();
+        }
+        acc.finish().unwrap().blocks.iter().map(|b| format!("{:?}", b)).collect::<Vec<_>>().join(" ")
+    };
+    assert_eq!(shape(false), r#"Text("Updated.")"#);
+    assert_eq!(shape(true), r#"Reasoning { text: "", sig: Some("S") } Text("Updated.")"#);
+}
