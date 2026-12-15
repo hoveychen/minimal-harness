@@ -292,28 +292,13 @@ fn spawn_stdio(name: &str, mut cmd: Command, env: &[(String, String)]) -> Result
     let (tx, rx) = std::sync::mpsc::channel();
     let n1 = name.to_string();
     std::thread::spawn(move || {
-        let mut r = BufReader::with_capacity(64 * 1024, stdout);
-        let mut line = String::new();
-        loop {
-            line.clear();
-            match r.read_line(&mut line) {
-                Ok(0) | Err(_) => return,
-                Ok(_) => {
-                    let l = line.trim();
-                    if l.is_empty() {
-                        continue;
-                    }
-                    match Json::parse(l) {
-                        Ok(j) => {
-                            if tx.send(Ev::Msg(j)).is_err() {
-                                return;
-                            }
-                        }
-                        Err(e) => eprintln!("minimal-harness: mcp({}): unparsable line ({}): {}", n1, e, l.chars().take(200).collect::<String>()),
-                    }
-                }
+        mh_core::rpc::read_lines(BufReader::with_capacity(64 * 1024, stdout), |m| match m {
+            Ok(j) => tx.send(Ev::Msg(j)).is_ok(),
+            Err(e) => {
+                eprintln!("minimal-harness: mcp({}): {}", n1, e);
+                true
             }
-        }
+        });
     });
     let n2 = name.to_string();
     std::thread::spawn(move || {
@@ -443,11 +428,7 @@ impl Conn {
     }
 
     fn notify(&mut self, method: &str, params: Option<Json>) -> Result<(), String> {
-        let mut m = Json::obj().with("jsonrpc", "2.0").with("method", method);
-        if let Some(p) = params {
-            m = m.with("params", p);
-        }
-        self.send(&m, 0)
+        self.send(&mh_core::rpc::notification(method, params), 0)
     }
 
     /// One request; replies to server pings, ignores notifications. Err(..) leaves the connection
@@ -456,7 +437,7 @@ impl Conn {
     fn request_with(&mut self, method: &str, params: Json, timeout: Duration, abort: Option<&AtomicBool>, rpc_error: &mut bool) -> Result<Json, String> {
         let id = self.next;
         self.next += 1;
-        self.send(&Json::obj().with("jsonrpc", "2.0").with("id", id).with("method", method).with("params", params), id)?;
+        self.send(&mh_core::rpc::request(id, method, params), id)?;
         let deadline = Instant::now() + timeout;
         loop {
             if abort.map(|a| a.load(Ordering::Relaxed)).unwrap_or(false) {
@@ -494,11 +475,7 @@ impl Conn {
             if let Some(req_method) = m.str("method") {
                 // a request from the server (has an id) or a notification
                 if let Some(rid) = m.get("id").cloned() {
-                    let reply = if req_method == "ping" {
-                        Json::obj().with("jsonrpc", "2.0").with("id", rid).with("result", Json::obj())
-                    } else {
-                        Json::obj().with("jsonrpc", "2.0").with("id", rid).with("error", Json::obj().with("code", -32601.0).with("message", "method not found"))
-                    };
+                    let reply = if req_method == "ping" { mh_core::rpc::result(rid, Json::obj()) } else { mh_core::rpc::error(rid, mh_core::rpc::METHOD_NOT_FOUND, "method not found") };
                     self.send(&reply, 0)?;
                 }
                 continue;
