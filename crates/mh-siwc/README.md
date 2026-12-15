@@ -41,16 +41,56 @@ In particular:
 | Responses streaming (`store:false`, `stream:true`, success only on `response.completed`) | `responses::stream_response` |
 | Structured / admission errors, terminal vs. transient refresh errors | `responses::api_error`, `Error::is_terminal_refresh` |
 
-The HTTP transport is injected (`transport::Transport`); the crate itself has no dependencies.
+HTTP goes through the injected `transport::Transport`; binaries use `net::CoreTransport`
+(mh-core's HTTP/1.1 client on the OS TLS stack, or a forward proxy via `MH_LLM_PROXY`).
 
-## Trying it
+## As a minimal-harness provider
 
-`examples/siwc.rs` is a temporary driver that uses the system `curl` for HTTPS:
+`provider::ChatGpt` implements mh-core's `Provider`, so any harness can run on it. The request is
+shaped by the [preview limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)
+of ChatGPT plan usage:
+
+| harness request | Responses request | doc |
+|---|---|---|
+| system prompt | `instructions` | "Use instructions or developer messages; explicit `{type:"message", role:"system"}` items are rejected" |
+| system prompt update recorded in history | `{"type":"message","role":"developer"}` item | same |
+| tools (any harness: dsh's 24, MCP tools, …) | one tool `{"type":"namespace","name":"harness","tools":[{"type":"function",…,"strict":false}…]}` | "Group function/custom tools in namespaces or supply them through `additional_tools` input items"; namespace format: [function calling → Defining namespaces](https://developers.openai.com/api/docs/guides/function-calling) |
+| tool calls | `function_call` items come back with `namespace:"harness"`; replayed in `input` with `call_id`, `name`, `namespace`, `arguments` | Responses API reference, `function_call.namespace` |
+| tool results | `function_call_output` (`output` text, or `input_text`/`input_image` parts when a result has images) | Responses API reference |
+| history | the whole history in `input` on every request; `previous_response_id` is never sent; `store:false`, `stream:true` | "Conversation state: Omit `previous_response_id` over HTTP"; "Set `store: false` and `stream: true`" |
+| reasoning effort `off` / `low` / `high` / `max` | `reasoning` omitted / `low` / `high` / `xhigh`, with `summary:"auto"` | our mapping |
+| reasoning items | requested with `include:["reasoning.encrypted_content"]` and replayed (id + `encrypted_content` + summary), as stateless use requires | Responses API reference, `include` / reasoning item |
+| `max_tokens` | not sent (`max_output_tokens` is unsupported) | "Unsupported fields" |
+| `temperature`, `top_p`, `metadata`, `user`, `truncation`, `background`, … | dropped by `responses::request_body` | "Unsupported fields" |
+| auxiliary requests (titles) | no tools | — |
+| server-side web search | not offered (`web_search` tool reports it unavailable) | "Web search remains subject to model and account/workspace policy" |
+
+Not usable on this route and never sent: image generation, file search, Code Interpreter, computer
+use, hosted MCP/connectors, `tool_search`. Local MCP servers of the harness are ordinary function
+tools inside the namespace and work.
+
+Errors: transient failures (network, `stream_interrupted`, HTTP 5xx, 429 other than a usage limit,
+`subscription_sharing_usage_unavailable`, `subscription_sharing_user_unavailable`) are retried up
+to 5 times with backoff (reported as `retry` events); a usage limit
+(`subscription_sharing_usage_limit_exceeded`) fails the turn with a pointer to ChatGPT Settings →
+Usage; an expired connection asks for `login`. Tokens are refreshed (serialized across processes)
+when less than 5 minutes remain; `earliest_refresh_at` is saved as returned and not enforced.
+
+## Using it
+
+Build a binary with the `chatgpt` feature (off by default; see `scripts/size.sh` with
+`FEATURES=chatgpt` for its size):
 
 ```
-cargo run -p mh-siwc --example siwc -- selftest      # public discovery + JWKS only
-cargo run -p mh-siwc --example siwc -- login         # opens the browser
-cargo run -p mh-siwc --example siwc -- models
-cargo run -p mh-siwc --example siwc -- ask "Say exactly: Hello, world!"
-cargo run -p mh-siwc --example siwc -- logout
+cargo build --release -p minimal-harness-dsh --features chatgpt
+minimal-harness-dsh login                 # opens the browser; --no-browser prints the URL
+minimal-harness-dsh accounts              # saved accounts, * = active
+minimal-harness-dsh models                # the account's model list
+minimal-harness-dsh exec --provider chatgpt [--model SLUG] [--account CLIENT_ID] "prompt"
+minimal-harness-dsh refresh | logout
 ```
+
+`--provider` / `--account` also read `MH_PROVIDER` / `MH_CHATGPT_ACCOUNT`; without `--model` the
+first model of the account's list is used. The same subcommands are in `mh_siwc::cli` for other
+binaries. `examples/siwc.rs` is a development driver with the same subcommands plus `selftest`
+(public discovery + JWKS) and `ask` (one plain request).

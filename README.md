@@ -25,6 +25,7 @@ Status: early work in progress.
 | `mh-provider` | providers; P1: DeepSeek official (Messages; `chat` feature for the OpenAI-compatible route) |
 | `mh-tools` | tool implementations shared by harnesses (files, search, shell, jobs, web, images) |
 | `mh-mcp` | MCP client (stdio, Streamable HTTP) |
+| `mh-siwc` | ChatGPT plan provider via OpenAI's Sign in with ChatGPT (`chatgpt` feature of the binaries) |
 | `mh-harness-dsh` | the dsh-like harness (prompt, tool list, loop, compaction, subagents, plan, goals, skills) |
 | `minimal-harness-dsh` | binary: dsh-like harness + DeepSeek provider, headless |
 
@@ -39,7 +40,10 @@ stdout is JSONL, one event per line (`session.started`, `turn.started`, `item.de
 `subagent.started`, `error`, `turn.completed` / `turn.failed`); see `crates/mh-core/src/event.rs`.
 Chain prompts in one session with ` ;; `. `minimal-harness-dsh help` lists the flags.
 
-Checks: `scripts/size.sh` (1 MiB budget per binary), `scripts/compare-dongle.sh` (request bodies
+ChatGPT plan (build with `--features chatgpt`): `minimal-harness-dsh login`, then `exec --provider chatgpt …`;
+terms, limits and the request mapping are in [crates/mh-siwc/README.md](crates/mh-siwc/README.md).
+
+Checks: `scripts/size.sh` (1 MiB budget per binary; `FEATURES=chatgpt` for the optional provider), `scripts/compare-dongle.sh` (request bodies
 against dongle-agent on the same mock script).
 
 ## License
