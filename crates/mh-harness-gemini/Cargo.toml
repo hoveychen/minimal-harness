@@ -1,6 +1,6 @@
 [package]
 name = "mh-harness-gemini"
-description = "minimal-harness gemini-cli-like harness (agy-like): gemini-cli's loop, system prompt and tools on Gemini models"
+description = "minimal-harness gemini-cli-like harness: gemini-cli's loop, system prompt and tools on Gemini models"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
