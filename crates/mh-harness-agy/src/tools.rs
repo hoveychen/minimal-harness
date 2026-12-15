@@ -14,8 +14,15 @@ use std::sync::Arc;
 pub const READ_MAX_LINES: usize = 800;
 pub const READ_MAX_BYTES: usize = 46080;
 
+/// A result that starts with this goes to the model without the `Created At` stamp (agy's
+/// backgrounded `run_command`).
+pub const UNSTAMPED: char = '\u{1}';
+
 /// What a tool call runs with.
 pub struct Env<'a> {
+    /// The step index of this call in the agent's trajectory (agy counts the user input, each
+    /// model response, each tool call and each system message).
+    pub step: usize,
     pub cfg: &'a Arc<Cfg>,
     pub hub: &'a Arc<Hub>,
     /// The calling agent's conversation id.
@@ -80,7 +87,7 @@ pub fn run(env: &Env, name: &str, a: &Json) -> Result<String, String> {
 
 fn read_text(p: &Path) -> Result<String, String> {
     if p.is_dir() {
-        return Err(format!("{} is a directory", p.display()));
+        return Err("path is a directory, not a file".into());
     }
     match std::fs::read(p) {
         Ok(b) => Ok(String::from_utf8_lossy(&b).into_owned()),
@@ -104,13 +111,11 @@ pub fn read_file(env: &Env, a: &Json) -> Result<String, String> {
         lines.pop();
     }
     let total = lines.len();
-    let start = int(a, "StartLine").unwrap_or(1).max(1) as usize;
     if total == 0 {
-        return Ok("Showing lines 0-0 of 0\n".into());
+        return Ok("File is empty".into());
     }
-    if start > total {
-        return Err(format!("StartLine {} is beyond the end of the file ({} lines)", start, total));
-    }
+    // agy: a StartLine past the end shows the last line
+    let start = (int(a, "StartLine").unwrap_or(1).max(1) as usize).min(total);
     let mut end = int(a, "EndLine").map(|e| e.max(start as i64) as usize).unwrap_or(total).min(total);
     end = end.min(start + READ_MAX_LINES - 1);
     let body: Vec<String> = (start..=end).map(|n| format!("{}: {}", n, lines[n - 1].trim_end_matches('\r'))).collect();
@@ -125,16 +130,14 @@ pub fn read_file(env: &Env, a: &Json) -> Result<String, String> {
     }
     let off = floor_char(&body, off);
     let stop = floor_char(&body, (off + READ_MAX_BYTES).min(body.len()));
-    let detail = if stop < body.len() {
-        Some(format!("bytes {}-{} of {}, truncated at the {}-byte limit. To read the rest of this line range, call this tool again with the same StartLine and EndLine and ByteOffset={}", off, stop, body.len(), READ_MAX_BYTES, stop))
-    } else if off > 0 {
-        Some(format!("bytes {}-{} of {}", off, stop, body.len()))
+    let head = if off > 0 || stop < body.len() {
+        let mut h = format!("Partial read (lines {}-{} of {}). Showing bytes {}-{} of {} in this line range", start, end, total, off, stop, body.len());
+        if stop < body.len() {
+            h.push_str(&format!(", truncated at the {}-byte limit. To read the rest of this line range, call this tool again with the same StartLine and EndLine and ByteOffset={}", READ_MAX_BYTES, stop));
+        }
+        h + ".\n"
     } else {
-        None
-    };
-    let head = match detail {
-        Some(d) => format!("Showing lines {}-{} of {} ({})\n", start, end, total, d),
-        None => format!("Showing lines {}-{} of {}\n", start, end, total),
+        format!("Showing lines {}-{} of {}\n", start, end, total)
     };
     Ok(head + &body[off..stop])
 }
@@ -160,10 +163,11 @@ pub fn write_file(env: &Env, a: &Json) -> Result<String, String> {
         use std::io::Write;
         let mut f = std::fs::OpenOptions::new().append(true).open(&p).map_err(|e| e.to_string())?;
         f.write_all(content.as_bytes()).map_err(|e| e.to_string())?;
-        return Ok("Appended to file.".into());
+        return Ok("Created file.".into());
     }
     std::fs::write(&p, content).map_err(|e| e.to_string())?;
-    Ok(if exists { "Overwrote file." } else { "Created file." }.into())
+    // agy says the same for a new, an overwritten and an appended file
+    Ok("Created file.".into())
 }
 
 pub fn edit_file(env: &Env, a: &Json) -> Result<String, String> {
@@ -217,7 +221,7 @@ pub mod tests {
         let hub = Hub::new(cfg.clone(), false);
         let inbox = Inbox::new();
         let abort = AtomicBool::new(false);
-        let env = Env { cfg: &cfg, hub: &hub, agent: "root", inbox: &inbox, cwd: &dir, abort: &abort };
+        let env = Env { step: 7, cfg: &cfg, hub: &hub, agent: "root", inbox: &inbox, cwd: &dir, abort: &abort };
         let r = f(&env, &dir);
         let _ = std::fs::remove_dir_all(&dir);
         r
@@ -255,7 +259,14 @@ pub mod tests {
             std::fs::write(&p, (0..1000).map(|_| line.as_str()).collect::<Vec<_>>().join("\n")).unwrap();
             let ps = p.to_string_lossy().into_owned();
             let r = read_file(env, &args(&[("Path", ps.as_str().into())])).unwrap();
-            assert!(r.starts_with("Showing lines 1-460 of 1000 (bytes 0-46080 of ") || r.starts_with("Showing lines 1-800 of 1000 (bytes 0-46080 of "), "{}", &r[..80]);
+            assert!(r.starts_with("Partial read (lines 1-800 of 1000). Showing bytes 0-46080 of 83891 in this line range, truncated at the 46080-byte limit. To read the rest of this line range, call this tool again with the same StartLine and EndLine and ByteOffset=46080.\n1: x"), "{}", &r[..200]);
+            let r = read_file(env, &args(&[("Path", ps.as_str().into()), ("ByteOffset", 46080u64.into())])).unwrap();
+            assert!(r.starts_with("Partial read (lines 1-800 of 1000). Showing bytes 46080-83891 of 83891 in this line range.\n"), "{}", &r[..200]);
+            let r = read_file(env, &args(&[("Path", ps.as_str().into()), ("StartLine", 2000u64.into()), ("EndLine", 2005u64.into())])).unwrap();
+            assert!(r.starts_with("Showing lines 1000-1000 of 1000\n1000: x"), "{}", r);
+            std::fs::write(dir.join("empty.txt"), "").unwrap();
+            assert_eq!(read_file(env, &args(&[("Path", "empty.txt".into())])).unwrap(), "File is empty");
+            assert_eq!(read_file(env, &args(&[("Path", dir.to_string_lossy().as_ref().into())])).unwrap_err(), "path is a directory, not a file");
             assert!(read_file(env, &args(&[("Path", ps.as_str().into()), ("ByteOffset", Json::Num(-1.0))])).unwrap_err().contains("must be non-negative"));
             let r = read_file(env, &args(&[("Path", ps.as_str().into()), ("StartLine", 10u64.into()), ("EndLine", 11u64.into())])).unwrap();
             assert!(r.starts_with("Showing lines 10-11 of 1000\n10: x"));

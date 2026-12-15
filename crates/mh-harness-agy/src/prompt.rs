@@ -16,9 +16,16 @@ const TOOLS: &str = include_str!("upstream/tools.json");
 /// The two sentences agy puts before the skill list (only when there is one).
 const SKILLS_HEAD: &str = "\nIf a skill seems relevant to your current task, you MUST read its `SKILL.md` instructions before proceeding. You may skip this step only if you are delegating the skill-related task to a subagent that will read and follow the instructions itself.\n\nWhen viewing these skill files, always use the exact path provided in the \"Available skills\" list below.\n\nAvailable skills:\n";
 
-/// agy's compacted-history preamble (binary string) and its background-task section.
-pub const COMPACTED_HEAD: &str = "Steps up to STEP_%d were compacted to fit the context window. Preserved below: the initial user request, the latest agent checkpoint summary, user messages, and a one-line log of the agent's actions. Tool outputs and agent reasoning from this range are omitted.";
+/// The history a checkpoint leaves (captured: `/compact`, then the next request).
+pub const SUMMARY_HEAD: &str = "<CONTEXT_SUMMARY>\nThe following is a summary of the conversation history that has been truncated to fit within the context window:\n";
+pub const USER_REQUESTS_HEAD: &str = "# User Requests\nThe following were the most recent user requests in chronological order:\n";
 pub const RUNNING_TASKS_HEAD: &str = "# Running Background Tasks\nThe following background tasks were running at the time this checkpoint was created.\nUse the manage_task tool to interact with them (e.g. to kill them or check their status).\n";
+/// agy checkpointer `max_user_requests`.
+pub const MAX_USER_REQUESTS: usize = 10;
+
+/// What a subagent of a `define_subagent` type runs with, after its own prompt and the root's
+/// `<user_information>`, `<messaging>`, `<artifacts>`, `<guidelines>`, `<communication_style>`.
+const SUBAGENT_REMINDER: &str = "<subagent_reminder>\nYou are running as a subagent, invoked by a caller agent (name: \"parent\", id: \"{{PARENT_ID}}\"). You MUST use send_message to communicate all results, reports, and updates back to the caller. Your response is NOT automatically relayed \u{2014} if you do not call send_message, the caller will only know that you have gone idle. Always use the caller's id as the Recipient.\n\nText you generate outside of send_message will NOT be seen by the caller, so keep them brief. Put all important information \u{2014} findings, summaries, conclusions \u{2014} into your send_message calls instead. You can also share files by including their absolute paths in your message; the caller can then read them directly.\n</subagent_reminder>";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Skill {
@@ -183,6 +190,76 @@ pub fn system_message(sender: &str, priority: &str, content: &str, utc: &str) ->
     format!("The following is a <SYSTEM_MESSAGE> not actually sent by the user. It is provided by the system as important information to pay attention to.\n\n<SYSTEM_MESSAGE>\n[Message] timestamp={} sender={} priority={} content={}\n</SYSTEM_MESSAGE>", utc, sender, priority, content)
 }
 
+fn section<'a>(s: &'a str, tag: &str) -> &'a str {
+    let open = format!("<{}>", tag);
+    let close = format!("</{}>\n", tag);
+    match (s.find(&open), s.find(&close)) {
+        (Some(a), Some(b)) if b > a => &s[a..b + close.len()],
+        _ => "",
+    }
+}
+
+/// A subagent's system prompt. `kind`: a `define_subagent` type's `SystemPrompt` (captured);
+/// None is `self`: the root prompt plus the reminder (inferred). `root` is the root prompt
+/// rendered for the subagent's conversation id.
+pub fn subagent_system(root: &str, kind: Option<&str>, parent: &str) -> String {
+    let reminder = SUBAGENT_REMINDER.replace("{{PARENT_ID}}", parent);
+    match kind {
+        None => format!("{}\n{}", root.trim_end_matches('\n'), reminder),
+        Some(sp) => {
+            let mut s = format!("<Agent System Instructions>\n{}\n</Agent System Instructions>\n", sp);
+            for t in ["user_information", "messaging", "artifacts", "guidelines", "communication_style"] {
+                s.push_str(section(root, t));
+            }
+            s + &reminder
+        }
+    }
+}
+
+/// Go `encoding/json` (compact, `<>&` escaped) — agy's tool-result JSON.
+pub fn go_json(j: &Json) -> String {
+    j.to_string().replace('&', "\\u0026").replace('<', "\\u003c").replace('>', "\\u003e")
+}
+
+/// Go `protojson` multiline (two-space indent, two spaces after the colon) — agy's snapshots.
+pub fn protojson(j: &Json, indent: usize) -> String {
+    let pad = "  ".repeat(indent + 1);
+    let end = "  ".repeat(indent);
+    match j {
+        Json::Obj(m) if !m.is_empty() => {
+            let items: Vec<String> = m.iter().map(|(k, v)| format!("{}{}:  {}", pad, Json::Str(k.clone()).to_string(), protojson(v, indent + 1))).collect();
+            format!("{{\n{}\n{}}}", items.join(",\n"), end)
+        }
+        Json::Arr(a) if !a.is_empty() => {
+            let items: Vec<String> = a.iter().map(|v| format!("{}{}", pad, protojson(v, indent + 1))).collect();
+            format!("[\n{}\n{}]", items.join(",\n"), end)
+        }
+        v => v.to_string(),
+    }
+}
+
+/// Go `time.Duration` text of whole seconds (`6s`, `1m5s`, `2h0m3s`).
+pub fn go_duration(secs: u64) -> String {
+    let (h, m, s) = (secs / 3600, secs / 60 % 60, secs % 60);
+    if h > 0 {
+        format!("{}h{}m{}s", h, m, s)
+    } else if m > 0 {
+        format!("{}m{}s", m, s)
+    } else {
+        format!("{}s", s)
+    }
+}
+
+/// `file://` URI of an absolute path.
+pub fn file_uri(p: &Path) -> String {
+    let s = p.to_string_lossy().replace('\\', "/");
+    if s.starts_with('/') {
+        format!("file://{}", s)
+    } else {
+        format!("file:///{}", s)
+    }
+}
+
 /// The checkpoint request's last user content.
 pub fn checkpoint_prompt(on_demand: bool) -> String {
     if on_demand {
@@ -263,6 +340,24 @@ pub fn local_now() -> String {
     rfc3339(t, gmtoff(t), false)
 }
 
+/// UTC with protojson's fraction (`2026-12-15T13:49:46.247007Z`) of unix micros `us`.
+pub fn utc_proto(us: u64) -> String {
+    let base = rfc3339((us / 1_000_000) as i64, 0, true);
+    let f = us % 1_000_000;
+    let frac = if f == 0 {
+        String::new()
+    } else if f % 1000 == 0 {
+        format!(".{:03}", f / 1000)
+    } else {
+        format!(".{:06}", f)
+    };
+    format!("{}{}Z", &base[..base.len() - 1], frac)
+}
+
+pub fn now_micros() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_micros() as u64).unwrap_or(0)
+}
+
 /// UTC (`2026-12-15T09:38:50Z`).
 pub fn utc_now() -> String {
     rfc3339(now_secs(), 0, true)
@@ -296,6 +391,21 @@ mod tests {
         let names: Vec<&str> = d.iter().map(|t| t.name.as_str()).collect();
         assert_eq!(names, ["read_file", "run_command", "manage_task", "send_message", "invoke_subagent", "define_subagent", "manage_subagents", "write_file", "edit_file", "ask_question", "call_mcp_tool", "list_resources", "read_resource"]);
         assert!(!d[1].description.contains("{{"));
+    }
+
+    #[test]
+    fn go_texts() {
+        let j = Json::obj().with("a", "x<y&z").with("n", 4u64).with("l", Json::Arr(vec!["u".into()]));
+        assert_eq!(go_json(&j), r#"{"a":"x\u003cy\u0026z","n":4,"l":["u"]}"#);
+        assert_eq!(protojson(&j, 0), "{\n  \"a\":  \"x<y&z\",\n  \"n\":  4,\n  \"l\":  [\n    \"u\"\n  ]\n}");
+        assert_eq!(go_duration(6), "6s");
+        assert_eq!(go_duration(65), "1m5s");
+        assert_eq!(utc_proto(1797342586247007), "2026-12-15T13:49:46.247007Z");
+        assert_eq!(utc_proto(1797342586000000), "2026-12-15T13:49:46Z");
+        let root = "<identity>\ni\n</identity>\n<artifacts>\nA\n</artifacts>\n<messaging>\nM\n</messaging>\n<user_information>\nU\n</user_information>\n";
+        let s = subagent_system(root, Some("SP"), "P");
+        assert!(s.starts_with("<Agent System Instructions>\nSP\n</Agent System Instructions>\n<user_information>\nU\n</user_information>\n<messaging>\nM\n</messaging>\n<artifacts>\nA\n</artifacts>\n<subagent_reminder>\nYou are running as a subagent, invoked by a caller agent (name: \"parent\", id: \"P\")."));
+        assert!(s.ends_with("read them directly.\n</subagent_reminder>"));
     }
 
     #[test]

@@ -1,10 +1,13 @@
 //! `run_command` and `manage_task`: every command runs in its own shell (`$SHELL -c`, its own
-//! process group); one that is still running after `WaitMsBeforeAsync` becomes a background task
-//! (`task-<8 hex>`), and its owner gets a `<SYSTEM_MESSAGE>` when it ends (unless the model killed
-//! it), or when it outlives `NotificationTimeoutSeconds`. agy runs commands on a PTY (`\r\n`
-//! line ends, terminal input); here stdout and stderr are pipes merged into one buffer.
+//! process group) and logs to `<appDataDir>/brain/<conversation>/.system_generated/tasks/task-<step>.log`;
+//! one that is still running after `WaitMsBeforeAsync` becomes the background task
+//! `<conversation>/task-<step>` (the step index of its tool call). Its owner gets a
+//! `<SYSTEM_MESSAGE>` from the task when it ends (priority high), when the model killed it (low),
+//! and when it outlives `NotificationTimeoutSeconds` (high). Texts as captured from agy 1.5.12
+//! (UPSTREAM.md). agy runs commands on a PTY (`\r\n` line ends, terminal input); here stdout
+//! and stderr are pipes merged into one buffer.
 
-use crate::prompt::{self, PRIORITY_NORMAL};
+use crate::prompt::{self, PRIORITY_HIGH, PRIORITY_LOW};
 use crate::tools::{flag, int, req, s, Env};
 use crate::Inbox;
 use mh_core::json::Json;
@@ -25,8 +28,16 @@ pub struct Task {
     pub id: String,
     pub cmd: String,
     pub owner: String,
-    pub started: String,
+    /// `toolSummary` of the call.
+    pub summary: String,
+    pub step: usize,
+    /// Unix micros.
+    pub started: u64,
     pub daemon: bool,
+    log: std::path::PathBuf,
+    pub log_uri: String,
+    /// Unix seconds of the last output (or the start).
+    progress: std::sync::atomic::AtomicU64,
     inbox: Arc<Inbox>,
     pgid: i32,
     stdin: Mutex<Option<ChildStdin>>,
@@ -82,6 +93,20 @@ impl Task {
     fn result(&self, code: i32) -> String {
         format!("Command exited with code {}.\n\nCommand output:\n{}", code, self.output())
     }
+
+    /// agy's task record (`manage_task` list, and with `stepIndex` / `isDaemon` the checkpoint).
+    fn record(&self, snapshot: bool) -> Json {
+        let mut j = Json::obj().with("taskId", self.id.as_str()).with("toolName", "run_command").with("toolSummary", self.summary.as_str()).with("description", self.cmd.as_str());
+        if snapshot {
+            j = j.with("startTime", prompt::utc_proto(self.started)).with("stepIndex", self.step).with("logUri", self.log_uri.as_str());
+            if self.daemon {
+                j = j.with("isDaemon", true);
+            }
+        } else {
+            j = j.with("startTime", prompt::rfc3339((self.started / 1_000_000) as i64, 0, true)).with("logUri", self.log_uri.as_str());
+        }
+        j
+    }
 }
 
 /// A session's tasks (every agent's; each sees its own).
@@ -96,7 +121,7 @@ impl Tasks {
     }
 
     fn get(&self, owner: &str, id: &str) -> Option<Arc<Task>> {
-        self.list.lock().unwrap().iter().find(|t| t.id == id && t.owner == owner).cloned()
+        self.list.lock().unwrap().iter().rev().find(|t| t.id == id && t.owner == owner).cloned()
     }
 
     pub fn running(&self, owner: &str) -> Vec<Arc<Task>> {
@@ -122,17 +147,14 @@ impl Tasks {
         }
     }
 
-    /// The `# Running Background Tasks` table rows of `owner` (checkpoint and `list`).
-    pub fn table(&self, owner: &str) -> Option<String> {
+    /// The checkpoint's `# Running Background Tasks` entries of `owner` (protojson, one per task;
+    /// the separator between several is inferred).
+    pub fn snapshot(&self, owner: &str) -> Option<String> {
         let v = self.running(owner);
         if v.is_empty() {
             return None;
         }
-        let mut s = "| Start Time | Task ID | Tool | Description |\n| --- | --- | --- | --- |\n".to_string();
-        for t in v {
-            s.push_str(&format!("| {} | {} | run_command | {} |\n", t.started, t.id, t.cmd.replace('|', "\\|").replace('\n', " ")));
-        }
-        Some(s)
+        Some(v.iter().map(|t| prompt::protojson(&t.record(true), 0)).collect::<Vec<_>>().join("\n"))
     }
 }
 
@@ -161,7 +183,11 @@ fn pump(mut r: impl Read + Send + 'static, t: Arc<Task>) -> std::thread::JoinHan
             if n == 0 {
                 break;
             }
+            t.progress.store(prompt::now_secs() as u64, Ordering::SeqCst);
             let mut o = t.out.lock().unwrap();
+            if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(&t.log) {
+                let _ = f.write_all(&buf[..n]);
+            }
             o.extend_from_slice(&buf[..n]);
             if o.len() > KEEP_BYTES * 2 {
                 let cut = o.len() - KEEP_BYTES;
@@ -175,7 +201,21 @@ fn quote(s: &str) -> String {
     Json::Str(s.to_string()).to_string()
 }
 
-pub fn spawn(tasks: &Arc<Tasks>, owner: &str, inbox: &Arc<Inbox>, cmdline: &str, cwd: &std::path::Path, daemon: bool) -> Result<Arc<Task>, String> {
+/// What a command is started with.
+pub struct Spec<'a> {
+    pub owner: &'a str,
+    pub cmdline: &'a str,
+    pub summary: &'a str,
+    pub step: usize,
+    pub daemon: bool,
+}
+
+pub fn spawn(tasks: &Arc<Tasks>, app_data_dir: &std::path::Path, inbox: &Arc<Inbox>, sp: &Spec, cwd: &std::path::Path) -> Result<Arc<Task>, String> {
+    let (owner, cmdline, daemon) = (sp.owner, sp.cmdline, sp.daemon);
+    let dir = app_data_dir.join("brain").join(owner).join(".system_generated").join("tasks");
+    let _ = std::fs::create_dir_all(&dir);
+    let log = dir.join(format!("task-{}.log", sp.step));
+    let _ = std::fs::write(&log, b"");
     let mut c = shell(cmdline);
     c.current_dir(cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     mh_tools::apply_path(&mut c);
@@ -183,11 +223,16 @@ pub fn spawn(tasks: &Arc<Tasks>, owner: &str, inbox: &Arc<Inbox>, cmdline: &str,
     let pgid = child.id() as i32;
     mh_tools::jobs::track(pgid);
     let t = Arc::new(Task {
-        id: format!("task-{:08x}", mh_core::util::rand64() as u32),
+        id: format!("{}/task-{}", owner, sp.step),
         cmd: cmdline.to_string(),
         owner: owner.to_string(),
-        started: prompt::local_now(),
+        summary: sp.summary.to_string(),
+        step: sp.step,
+        started: prompt::now_micros(),
         daemon,
+        log_uri: prompt::file_uri(&log),
+        log,
+        progress: std::sync::atomic::AtomicU64::new(prompt::now_secs() as u64),
         inbox: inbox.clone(),
         pgid,
         stdin: Mutex::new(child.stdin.take()),
@@ -210,7 +255,7 @@ pub fn spawn(tasks: &Arc<Tasks>, owner: &str, inbox: &Arc<Inbox>, cmdline: &str,
         *w.code.lock().unwrap() = Some(code);
         w.cv.notify_all();
         if w.background.load(Ordering::SeqCst) && !w.killed.load(Ordering::SeqCst) {
-            w.inbox.message("system", PRIORITY_NORMAL, &format!("[Task] Background task {} ({}) finished. The command exited with code {}.\n\nCommand output:\n{}", w.id, w.cmd, code, w.output()));
+            w.inbox.message(&w.id, PRIORITY_HIGH, &format!("Task id {} finished with result:\n{}\nLog: {}", quote(&w.id), w.result(code), w.log_uri));
         }
     });
     Ok(t)
@@ -224,7 +269,8 @@ pub fn run_command(env: &Env, a: &Json) -> Result<String, String> {
     let wait = int(a, "WaitMsBeforeAsync").unwrap_or(WAIT_DEFAULT_MS).clamp(WAIT_MIN_MS, WAIT_MAX_MS) as u64;
     let daemon = flag(a, "IsDaemon");
     let tasks = env.hub.tasks.clone();
-    let t = spawn(&tasks, env.agent, env.inbox, cmd, env.cwd, daemon)?;
+    let sp = Spec { owner: env.agent, cmdline: cmd, summary: s(a, "toolSummary").unwrap_or(""), step: env.step, daemon };
+    let t = spawn(&tasks, &env.cfg.app_data_dir, env.inbox, &sp, env.cwd)?;
     if let Some(code) = t.wait(wait, env.abort) {
         return Ok(t.result(code));
     }
@@ -237,31 +283,50 @@ pub fn run_command(env: &Env, a: &Json) -> Result<String, String> {
         let w = t.clone();
         std::thread::spawn(move || {
             if w.wait(n as u64 * 1000, &AtomicBool::new(false)).is_none() && !w.killed.load(Ordering::SeqCst) {
-                w.inbox.message("system", PRIORITY_NORMAL, &format!("Background command is still running after {}s: {}\n{}", n, w.cmd, w.output()));
+                w.inbox.message(&w.id, PRIORITY_HIGH, &format!("Background command is still running after {}s: {}", n, w.cmd));
             }
         });
     }
-    Ok(format!("The command is still running in the background as task {}. The system will notify you when it finishes; use manage_task to check its status, send input, or kill it.\n\nCommand output so far:\n{}", t.id, t.output()))
+    // agy: no Created At / Completed At stamp on this one
+    Ok(format!("{}Tool is running as a background task with task id: {}\nTask logs are available at: {}", crate::tools::UNSTAMPED, t.id, t.log_uri))
 }
 
 pub fn manage_task(env: &Env, a: &Json) -> Result<String, String> {
     let action = s(a, "Action").filter(|x| !x.is_empty()).ok_or("Action is required")?;
     let tasks = &env.hub.tasks;
     if action == "list" {
-        return Ok(tasks.table(env.agent).unwrap_or_else(|| "No background tasks are running.".into()));
+        let v = tasks.running(env.agent);
+        if v.is_empty() {
+            // binary string; not captured
+            return Ok("No background tasks are currently running.".into());
+        }
+        return Ok(format!("You have {} background task(s) currently running:\n{}", v.len(), prompt::go_json(&Json::Arr(v.iter().map(|t| t.record(false)).collect()))));
     }
     let id = s(a, "TaskId").filter(|x| !x.is_empty()).ok_or("TaskId is required")?;
     let t = tasks.get(env.agent, id).ok_or_else(|| format!("task {} not found", quote(id)))?;
     match action {
-        "status" => Ok(match *t.code.lock().unwrap() {
-            None => format!("The command is still running.\n\nCommand output:\n{}", t.output()),
-            Some(c) => format!("The command exited with code {}.\n\nCommand output:\n{}", c, t.output()),
-        }),
+        "status" => {
+            // captured for a finished task (DONE); RUNNING / CANCELED and the empty-log text are inferred
+            let state = if t.killed.load(Ordering::SeqCst) {
+                "CANCELED"
+            } else if t.running() {
+                "RUNNING"
+            } else {
+                "DONE"
+            };
+            let log = t.output();
+            let log = if log.is_empty() { "*No log output recorded yet.*".to_string() } else { log };
+            let ago = (prompt::now_secs() as u64).saturating_sub(t.progress.load(Ordering::SeqCst));
+            Ok(format!("Task: {}\nStatus: {}\nLog: {}\nLog output:\n{}\nLast progress: {} ago\n", t.id, state, t.log_uri, log, prompt::go_duration(ago)))
+        }
         "kill" => {
             if !t.running() {
                 return Err(format!("task {} is not running", quote(id)));
             }
             t.kill();
+            if t.background.load(Ordering::SeqCst) {
+                t.inbox.message(&t.id, PRIORITY_LOW, &format!("Task id {} was canceled with result:\nTool execution was canceled\nLog: {}", quote(&t.id), t.log_uri));
+            }
             Ok(format!("Task {} cancelled.", quote(id)))
         }
         "send_input" => {
@@ -285,10 +350,14 @@ mod tests {
         with_env(|env, _| {
             let r = run_command(env, &Json::obj().with("CommandLine", "echo hi").with("WaitMsBeforeAsync", 5000u64)).unwrap();
             assert_eq!(r, "Command exited with code 0.\n\nCommand output:\nhi\n");
-            let r = run_command(env, &Json::obj().with("CommandLine", "read x; echo got $x; exit 3").with("WaitMsBeforeAsync", 500u64)).unwrap();
-            assert!(r.contains("still running"), "{}", r);
+            let r = run_command(env, &Json::obj().with("CommandLine", "read x; echo got $x; exit 3").with("WaitMsBeforeAsync", 500u64).with("toolSummary", "Read & echo")).unwrap();
             let id = env.hub.tasks.running("root")[0].id.clone();
-            assert!(manage_task(env, &Json::obj().with("Action", "list")).unwrap().contains(&id));
+            assert_eq!(id, "root/task-7");
+            let uri = env.hub.tasks.running("root")[0].log_uri.clone();
+            assert!(uri.starts_with("file://") && uri.ends_with("/app/brain/root/.system_generated/tasks/task-7.log"), "{}", uri);
+            assert_eq!(r, format!("{}Tool is running as a background task with task id: root/task-7\nTask logs are available at: {}", crate::tools::UNSTAMPED, uri));
+            let l = manage_task(env, &Json::obj().with("Action", "list")).unwrap();
+            assert!(l.starts_with("You have 1 background task(s) currently running:\n[{\"taskId\":\"root/task-7\",\"toolName\":\"run_command\",\"toolSummary\":\"Read \\u0026 echo\",\"description\":\"read x; echo got $x; exit 3\",\"startTime\":\""), "{}", l);
             assert_eq!(manage_task(env, &Json::obj().with("Action", "send_input").with("TaskId", id.as_str()).with("Input", "yo\n")).unwrap(), format!("Input sent to task \"{}\".", id));
             for _ in 0..50 {
                 if !env.inbox.is_empty() {
@@ -297,7 +366,9 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(50));
             }
             let m = env.inbox.take();
-            assert!(m[0].contains("exited with code 3") && m[0].contains("got yo"), "{:?}", m);
+            assert!(m[0].contains("sender=root/task-7 priority=MESSAGE_PRIORITY_HIGH content=Task id \"root/task-7\" finished with result:\nCommand exited with code 3.\n\nCommand output:\ngot yo\n\nLog: file://"), "{:?}", m);
+            let st = manage_task(env, &Json::obj().with("Action", "status").with("TaskId", "root/task-7")).unwrap();
+            assert!(st.starts_with("Task: root/task-7\nStatus: DONE\nLog: file://") && st.contains("\nLog output:\ngot yo\n\nLast progress: ") && st.ends_with("s ago\n"), "{}", st);
             assert_eq!(manage_task(env, &Json::obj().with("Action", "kill")).unwrap_err(), "TaskId is required");
         });
     }

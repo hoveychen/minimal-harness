@@ -273,13 +273,13 @@ mod tests {
             let call = |name: &str, args: &str| vec![Block::ToolCall { id: format!("c-{}", name), name: name.into(), args: args.into() }];
             let b = if last.contains("<USER_REQUEST>\nstart") {
                 call("ask_question", r#"{"questions":[{"question":"Which?","options":["a","b"]}]}"#)
-            } else if last.contains("The user answered:\n1. Which?\n   Answer: b") {
+            } else if last.ends_with("\nA1: b") {
                 call("invoke_subagent", r#"{"TypeName":"self","Role":"Helper","Prompt":"subtask"}"#)
-            } else if last.contains("<USER_REQUEST>\nsubtask") {
+            } else if last.contains("priority=MESSAGE_PRIORITY_HIGH content=subtask\n") {
                 vec![Block::Text("sub report".into())]
-            } else if last.contains("Created the following 1 subagents") {
+            } else if last.contains("Created the following subagent:\n") {
                 vec![Block::Text("waiting".into())]
-            } else if last.contains("content=sub report") {
+            } else if last.contains("This was the subagent's most recent response: sub report") {
                 vec![Block::Text("all done".into())]
             } else {
                 vec![Block::Text(format!("unexpected: {}", last))]
@@ -315,7 +315,7 @@ mod tests {
         wait(&|j| j.str("type") == Some("turn.completed") && j.get("settled").and_then(|b| b.as_bool()) == Some(true));
         let h = s.history().unwrap();
         let h = h.get("history").unwrap().to_string();
-        assert!(h.contains("content=sub report") && h.ends_with(r#"{"type":"text","text":"all done"}]}]"#), "{}", h);
+        assert!(h.contains("most recent response: sub report") && h.ends_with(r#"{"type":"text","text":"all done"}]}]"#), "{}", h);
         s.close();
         let _ = std::fs::remove_dir_all(&dir);
     }
