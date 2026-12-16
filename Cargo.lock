@@ -12,6 +12,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "mh-auth"
+version = "0.1.0"
+dependencies = [
+ "mh-core",
+]
+
+[[package]]
 name = "mh-core"
 version = "0.1.0"
 dependencies = [
