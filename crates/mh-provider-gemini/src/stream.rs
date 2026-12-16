@@ -94,8 +94,18 @@ impl Acc {
         Acc { stamp, ..Acc::default() }
     }
 
-    /// Feed one chunk.
+    /// Feed one chunk (supports both public Gemini top-level `GenerateContentResponse`
+    /// and Cloud Code's `{"response": <GenerateContentResponse>, "traceId": ...}` envelope).
     pub fn chunk(&mut self, j: &Json, on: &mut dyn FnMut(Ev)) -> Result<(), Fail> {
+        if let Some(e) = j.get("error") {
+            let msg = e.str("message").unwrap_or("unknown error");
+            let code = e.num("code").map(|c| c as i64).unwrap_or(0);
+            return Err(Fail::Retry(format!("Gemini stream error {}: {}", code, msg)));
+        }
+        let j = match j.get("response") {
+            Some(r @ Json::Obj(_)) => r,
+            _ => j,
+        };
         if let Some(e) = j.get("error") {
             let msg = e.str("message").unwrap_or("unknown error");
             let code = e.num("code").map(|c| c as i64).unwrap_or(0);
