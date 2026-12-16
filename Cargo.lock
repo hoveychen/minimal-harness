@@ -115,6 +115,7 @@ dependencies = [
 name = "mh-siwc"
 version = "0.1.0"
 dependencies = [
+ "mh-auth",
  "mh-core",
  "mh-harness-dsh",
 ]
