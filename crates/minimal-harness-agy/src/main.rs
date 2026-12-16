@@ -13,7 +13,7 @@ use mh_core::json::Json;
 use mh_core::provider::Provider;
 use mh_core::session::{Session, Start, BUSY};
 use mh_harness_agy::{wire, Cfg, EFFORTS, HARNESS};
-use mh_provider_gemini::{Auth, Client, HttpTransport};
+use mh_provider_gemini::{Auth, Client, HttpTransport, SubscriptionOAuth};
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{mpsc, Arc, Mutex};
@@ -22,15 +22,22 @@ use std::time::Duration;
 const HELP: &str = "minimal-harness-agy exec [flags] \"prompt\"   (chain prompts with \" ;; \"; /compact compacts)
 minimal-harness-agy stdio [flags]              JSON-RPC 2.0 sessions on stdin/stdout (docs/stdio-protocol.md)
 minimal-harness-agy mcp [flags]                MCP server (stdio): tools run, reply
-minimal-harness-agy models [flags]             list model ids usable with the key
+minimal-harness-agy models [flags]             list usable model ids
+minimal-harness-agy login [--no-browser]       sign in to an AGY subscription account via OAuth
+minimal-harness-agy accounts [use <ID|EMAIL>]  list saved AGY accounts or switch active
+minimal-harness-agy refresh [--account ID]     refresh the AGY access token now
+minimal-harness-agy logout [--account ID]      remove saved AGY credentials
 minimal-harness-agy version
 
 exec prints one JSON event per line on stdout (session.started, turn.started, item.*, usage, ..., turn.completed|turn.failed)
 and returns once the session has settled (no subagent running, no background task pending).
 
-Provider (public Gemini API):
-  --base-url URL        default https://generativelanguage.googleapis.com   env GOOGLE_GEMINI_BASE_URL
-  --api-key KEY         AI Studio API key                                  env GEMINI_API_KEY
+Provider (AGY subscription OAuth or public Gemini API):
+  --auth MODE           auto (default) | subscription | api-key            env MH_AUTH
+  --account SEL         AGY subscription account id or email               env MH_AGY_ACCOUNT
+  --base-url URL        override endpoint (default daily-cloudcode-pa.googleapis.com for subscription,
+                        generativelanguage.googleapis.com for api-key)     env GOOGLE_GEMINI_BASE_URL / MH_BASE_URL
+  --api-key KEY         AI Studio API key                                  env GEMINI_API_KEY / MH_API_KEY
   --model M             default gemini-4-neon                              env MH_MODEL
   --model-flash-lite M, --model-flash M, --model-pro M
                         models behind invoke_subagent's Model aliases (unset: inherit)
@@ -48,7 +55,9 @@ Harness:
                         user (default: the public API's convention) | model (agy's form)";
 
 pub struct Opts {
-    base_url: String,
+    auth: String,
+    account: Option<String>,
+    base_url: Option<String>,
     api_key: String,
     model: String,
     aliases: Vec<(String, String)>,
@@ -72,7 +81,9 @@ fn home() -> PathBuf {
 
 fn parse(args: &[String]) -> Result<(Opts, String), String> {
     let mut o = Opts {
-        base_url: mh_provider_gemini::DEFAULT_BASE_URL.into(),
+        auth: "auto".into(),
+        account: None,
+        base_url: None,
         api_key: String::new(),
         model: "gemini-4-neon".into(),
         aliases: Vec::new(),
@@ -91,6 +102,8 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
     };
     let mut kv: Vec<(String, String)> = Vec::new();
     for (env, key) in [
+        ("MH_AUTH", "auth"),
+        ("MH_AGY_ACCOUNT", "account"),
         ("GOOGLE_GEMINI_BASE_URL", "base_url"),
         ("GEMINI_API_KEY", "api_key"),
         ("MH_BASE_URL", "base_url"),
@@ -137,7 +150,9 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
     let opt = |v: String| if v.is_empty() || v == "none" { None } else { Some(v) };
     for (k, v) in kv {
         match k.as_str() {
-            "base_url" => o.base_url = v,
+            "auth" => o.auth = v,
+            "account" => o.account = opt(v),
+            "base_url" => o.base_url = opt(v),
             "api_key" => o.api_key = v,
             "model" => o.model = v,
             "model_flash_lite" | "model_flash" | "model_pro" => o.aliases.push((k["model_".len()..].to_string(), v)),
@@ -162,6 +177,9 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
             _ => return Err(format!("unknown option --{}", k.replace('_', "-"))),
         }
     }
+    if !matches!(o.auth.as_str(), "auto" | "subscription" | "api-key") {
+        return Err(format!("auth must be auto|subscription|api-key, got {}", o.auth));
+    }
     if !EFFORTS.contains(&o.effort.as_str()) {
         return Err(format!("effort must be one of {}, got {}", EFFORTS.join("|"), o.effort));
     }
@@ -169,18 +187,66 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
     Ok((o, rest.join(" ")))
 }
 
-fn client(o: &Opts, model: &str) -> Result<Client, String> {
-    if o.api_key.is_empty() {
-        return Err("set GEMINI_API_KEY (or --api-key) to an AI Studio API key".into());
-    }
-    let mut c = Client::new(&o.base_url, Auth::ApiKey(o.api_key.clone()), model);
-    c.user_agent = o.user_agent.clone().unwrap_or_else(|| format!("minimal-harness-agy/{} ({}; {})", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH));
+fn has_active_subscription(account: Option<&str>, store_override: Option<&mh_auth::Store>) -> bool {
+    let owned;
+    let store = match store_override {
+        Some(s) => s,
+        None => match mh_auth::Store::for_provider(mh_auth::Provider::Agy) {
+            Ok(s) => {
+                owned = s;
+                &owned
+            }
+            Err(_) => return false,
+        },
+    };
+    store.resolve(account).ok().is_some_and(|a| a.is_active())
+}
+
+fn client_with_store(o: &Opts, model: &str, store_override: Option<mh_auth::Store>) -> Result<Client, String> {
+    let use_subscription = match o.auth.as_str() {
+        "subscription" => true,
+        "api-key" => false,
+        "auto" => {
+            if !o.api_key.is_empty() {
+                false
+            } else if has_active_subscription(o.account.as_deref(), store_override.as_ref()) {
+                true
+            } else {
+                return Err("no credentials found: set GEMINI_API_KEY (or --api-key), or run `minimal-harness-agy login` to sign in with an AGY subscription account".into());
+            }
+        }
+        other => return Err(format!("auth must be auto|subscription|api-key, got {}", other)),
+    };
+    let mut c = if use_subscription {
+        let base_url = o.base_url.as_deref().unwrap_or(mh_provider_gemini::CLOUDCODE_BASE_URL);
+        let mut sub = SubscriptionOAuth::new().with_account(o.account.clone()).with_proxy(o.llm_proxy.clone());
+        if let Some(st) = store_override {
+            sub = sub.with_store(st);
+        }
+        let mut c = Client::new(base_url, Auth::SubscriptionOAuthWith(sub), model);
+        if let Some(ua) = &o.user_agent {
+            c.user_agent = ua.clone();
+        }
+        c
+    } else {
+        if o.api_key.is_empty() {
+            return Err("set GEMINI_API_KEY (or --api-key) to an AI Studio API key".into());
+        }
+        let base_url = o.base_url.as_deref().unwrap_or(mh_provider_gemini::DEFAULT_BASE_URL);
+        let mut c = Client::new(base_url, Auth::ApiKey(o.api_key.clone()), model);
+        c.user_agent = o.user_agent.clone().unwrap_or_else(|| format!("minimal-harness-agy/{} ({}; {})", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH));
+        c
+    };
     c.transport = Box::new(HttpTransport { proxy: o.llm_proxy.clone(), timeout: Duration::from_secs(300) });
     c.dump = o.dump.clone();
     let wc = wire::WireCfg { fr_model: o.fr_model };
     c.body_hook = Some(Box::new(move |r| wire::body(r, wc)));
     c.keep_empty_sig = true;
     Ok(c)
+}
+
+fn client(o: &Opts, model: &str) -> Result<Client, String> {
+    client_with_store(o, model, None)
 }
 
 /// The shared session configuration (connects the MCP servers, writes their schemas).
@@ -203,12 +269,17 @@ fn main() {
     let cmd = args.first().map(|s| s.as_str());
     match cmd {
         Some("exec") | Some("stdio") | Some("mcp") | Some("models") => {}
+        Some(c) if mh_auth::cli::COMMANDS.contains(&c) => {
+            let proxy = args.iter().position(|a| a == "--llm-proxy").and_then(|i| args.get(i + 1)).cloned();
+            std::process::exit(mh_auth::cli::run(mh_auth::Provider::Agy, &args, proxy));
+        }
         Some("version") | Some("--version") => {
             println!("minimal-harness-agy {}", env!("CARGO_PKG_VERSION"));
             return;
         }
         Some("help") | Some("--help") | Some("-h") => {
             println!("{}", HELP);
+            println!("\n{}", mh_auth::cli::help(mh_auth::Provider::Agy));
             #[cfg(feature = "cua")]
             println!("{}", mh_cua::HELP);
             return;
@@ -369,5 +440,109 @@ fn exit_on_signal() {
         for sig in if cfg!(windows) { [2, 15, 21] } else { [1, 2, 15] } {
             signal(sig, on_exit_signal);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn opts() -> Opts {
+        Opts {
+            auth: "auto".into(),
+            account: None,
+            base_url: None,
+            api_key: String::new(),
+            model: "gemini-4-neon".into(),
+            aliases: Vec::new(),
+            llm_proxy: None,
+            user_agent: None,
+            dump: None,
+            workdir: PathBuf::from("."),
+            effort: "medium".into(),
+            compact_at: mh_harness_agy::DEFAULT_COMPACT_AT,
+            app_data_dir: PathBuf::from("."),
+            skills_dir: PathBuf::from("."),
+            mcp_config: "off".into(),
+            fr_model: false,
+            #[cfg(feature = "cua")]
+            cua_driver: mh_cua::DEFAULT.into(),
+        }
+    }
+
+    fn temp_store(tag: &str) -> mh_auth::Store {
+        let dir = std::env::temp_dir().join(format!("mh-agy-cli-test-{}-{:x}", tag, mh_core::util::rand64()));
+        std::fs::create_dir_all(&dir).unwrap();
+        mh_auth::Store::new(dir)
+    }
+
+    fn save_active_agy(store: &mh_auth::Store, id: &str) {
+        let acct = mh_auth::Account {
+            id: id.into(),
+            provider: mh_auth::Provider::Agy,
+            email: Some(id.into()),
+            name: None,
+            account_id: None,
+            plan: Some("Antigravity".into()),
+            access_token: "ya29.tok".into(),
+            refresh_token: Some("rt".into()),
+            id_token: None,
+            expires_at: 2_000_000_000,
+            scopes: vec!["openid".into()],
+            status: mh_auth::AccountStatus::Active,
+            saved_at: 1_700_000_000,
+        };
+        store.save(&acct).unwrap();
+        store.set_active(&acct.id).unwrap();
+    }
+
+    #[test]
+    fn auto_prefers_api_key_then_subscription_then_errors() {
+        let store = temp_store("auto");
+        save_active_agy(&store, "bob@example.com");
+
+        // With api_key -> ApiKey mode + public base URL + minimal-harness-agy UA.
+        let mut o = opts();
+        o.api_key = "AIzaTest".into();
+        let c = client_with_store(&o, "gemini-4-neon", Some(store.clone())).unwrap();
+        assert!(matches!(c.auth, Auth::ApiKey(_)));
+        assert_eq!(c.base_url, mh_provider_gemini::DEFAULT_BASE_URL);
+        assert!(c.user_agent.starts_with("minimal-harness-agy/"));
+
+        // Without api_key, with active AGY account -> SubscriptionOAuth + Cloud Code URL + antigravity UA.
+        let o2 = opts();
+        let c2 = client_with_store(&o2, "gemini-4-neon", Some(store.clone())).unwrap();
+        assert!(c2.auth.is_subscription());
+        assert_eq!(c2.base_url, mh_provider_gemini::CLOUDCODE_BASE_URL);
+        assert!(c2.user_agent.contains("antigravity"));
+
+        // Without api_key and without any saved account -> clear error mentioning both options.
+        let empty = temp_store("empty");
+        let err = client_with_store(&o2, "gemini-4-neon", Some(empty.clone())).err().unwrap();
+        assert!(err.contains("GEMINI_API_KEY") && err.contains("minimal-harness-agy login"), "{}", err);
+
+        let _ = std::fs::remove_dir_all(&store.dir);
+        let _ = std::fs::remove_dir_all(&empty.dir);
+    }
+
+    #[test]
+    fn explicit_subscription_and_overrides() {
+        let mut o = opts();
+        o.auth = "subscription".into();
+        o.account = Some("bob@example.com".into());
+        o.base_url = Some("http://127.0.0.1:8080".into());
+        o.user_agent = Some("custom-antigravity/2.0".into());
+        let c = client_with_store(&o, "gemini-4-neon", None).unwrap();
+        assert!(c.auth.is_subscription());
+        assert_eq!(c.base_url, "http://127.0.0.1:8080");
+        assert_eq!(c.user_agent, "custom-antigravity/2.0");
+    }
+
+    #[test]
+    fn explicit_api_key_requires_key() {
+        let mut o = opts();
+        o.auth = "api-key".into();
+        let err = client_with_store(&o, "gemini-4-neon", None).err().unwrap();
+        assert!(err.contains("GEMINI_API_KEY"), "{}", err);
     }
 }

@@ -9,9 +9,8 @@
 //!
 //! Providers:
 //! - [`ApiKey`]: `POST {base}/responses` with `Authorization: Bearer <OPENAI_API_KEY>`.
-//! - [`ChatGpt`]: the user's ChatGPT plan through Sign in with ChatGPT (`mh-siwc`): the same body,
-//!   tools grouped in one namespace (the plan route's preview limitations), sent by
-//!   `Siwc::stream` to the public Responses API.
+//! - [`ChatGpt`]: the user's ChatGPT / Codex subscription (`mh-siwc`, OAuth via `mh-auth`),
+//!   sent by `Siwc::stream` to `https://chatgpt.com/backend-api/codex/responses`.
 
 use mh_core::json::Json;
 use std::sync::atomic::AtomicBool;
@@ -114,24 +113,20 @@ impl Backend for ApiKey {
     }
 }
 
-/// ChatGPT plan (Sign in with ChatGPT).
+/// ChatGPT / Codex subscription backend (`mh-siwc` + `mh-auth`).
 pub struct ChatGpt {
     pub siwc: mh_siwc::Siwc,
     pub account: Option<String>,
     pub dump: Option<String>,
 }
 
-/// The body for the plan route: fields the preview rejects dropped (`responses::request_body`'s
-/// list). Code mode sends no `tools` (they travel in the `additional_tools` input item).
+/// Ensure the Codex subscription body carries mandatory `store: false` and `stream: true`
+/// without stripping normal `mh-harness-codex` wire fields.
 pub fn chatgpt_body(body: &Json) -> Json {
-    const UNSUPPORTED: &[&str] = &["background", "conversation", "max_output_tokens", "max_tool_calls", "metadata", "moderation", "prompt", "prompt_cache_retention", "safety_identifier", "temperature", "top_logprobs", "top_p", "truncation", "user", "previous_response_id", "client_metadata", "service_tier"];
-    let mut out = Json::obj();
-    if let Json::Obj(m) = body {
-        for (k, v) in m {
-            if !UNSUPPORTED.contains(&k.as_str()) {
-                out.set(k, v.clone());
-            }
-        }
+    let mut out = body.clone();
+    if out.is_obj() {
+        out.set("store", false);
+        out.set("stream", true);
     }
     out
 }
@@ -320,7 +315,12 @@ mod tests {
 
     #[test]
     fn plan_route_body() {
-        let b = Json::parse(r#"{"model":"m","stream":true,"input":[],"store":false,"client_metadata":{},"temperature":1}"#).unwrap();
-        assert_eq!(chatgpt_body(&b).to_string(), r#"{"model":"m","stream":true,"input":[],"store":false}"#);
+        let b = Json::parse(r#"{"model":"m","input":[],"tool_choice":"auto","parallel_tool_calls":false,"prompt_cache_key":"k1"}"#).unwrap();
+        let out = chatgpt_body(&b);
+        assert_eq!(out.str("model"), Some("m"));
+        assert_eq!(out.str("tool_choice"), Some("auto"));
+        assert_eq!(out.str("prompt_cache_key"), Some("k1"));
+        assert_eq!(out.get("store").and_then(|v| v.as_bool()), Some(false));
+        assert_eq!(out.get("stream").and_then(|v| v.as_bool()), Some(true));
     }
 }

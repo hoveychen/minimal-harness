@@ -6,4 +6,5 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+mh-auth = { path = "../mh-auth" }
 mh-core = { path = "../mh-core" }

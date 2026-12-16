@@ -241,13 +241,189 @@ fn client_errors_are_fatal_and_invalid_content_gives_up_after_4_attempts() {
     assert_eq!(fake.seen.lock().unwrap().len(), 4);
 }
 
-#[test]
-fn subscription_auth_is_interface_only() {
-    let mut c = Client::new("http://mock", Auth::SubscriptionOAuth, "gemini-4-neon");
+struct MockAuthTransport {
+    replies: Mutex<Vec<(u16, String)>>,
+    seen: Mutex<Vec<(String, String)>>,
+}
+
+impl mh_auth::Transport for MockAuthTransport {
+    fn send(&self, req: mh_auth::transport::Request) -> Result<mh_auth::transport::Response, String> {
+        self.seen.lock().unwrap().push((req.url, String::from_utf8_lossy(&req.body).into_owned()));
+        let mut r = self.replies.lock().unwrap();
+        let (status, body) = if r.is_empty() { (500, "{}".into()) } else { r.remove(0) };
+        Ok(mh_auth::transport::Response { status, headers: vec![], body: Box::new(std::io::Cursor::new(body.into_bytes())) })
+    }
+}
+
+fn temp_store(tag: &str) -> mh_auth::Store {
+    let dir = std::env::temp_dir().join(format!("mh-gemini-test-{}-{:x}", tag, mh_core::util::rand64()));
+    std::fs::create_dir_all(&dir).unwrap();
+    mh_auth::Store::new(dir)
+}
+
+fn agy_account(access_token: &str, expires_at: u64) -> mh_auth::Account {
+    mh_auth::Account {
+        id: "alice@example.com".into(),
+        provider: mh_auth::Provider::Agy,
+        email: Some("alice@example.com".into()),
+        name: Some("Alice".into()),
+        account_id: None,
+        plan: Some("Antigravity".into()),
+        access_token: access_token.into(),
+        refresh_token: Some("rt-stable-123".into()),
+        id_token: None,
+        expires_at,
+        scopes: vec!["openid".into()],
+        status: mh_auth::AccountStatus::Active,
+        saved_at: 1_700_000_000,
+    }
+}
+
+fn sub_client(cfg: SubscriptionOAuth, replies: Vec<(u16, Vec<u8>)>) -> (Client, &'static Fake) {
+    let fake: &'static Fake = Box::leak(Box::new(Fake { replies: Mutex::new(replies), seen: Mutex::new(vec![]) }));
+    struct Ref(&'static Fake);
+    impl Transport for Ref {
+        fn post(&self, u: &str, h: &[(&str, String)], b: &[u8]) -> Result<HttpResp, String> {
+            self.0.post(u, h, b)
+        }
+        fn get(&self, u: &str, h: &[(&str, String)]) -> Result<HttpResp, String> {
+            self.0.get(u, h)
+        }
+    }
+    let mut c = Client::new("http://mock", Auth::SubscriptionOAuthWith(cfg), "gemini-4-neon");
+    c.transport = Box::new(Ref(fake));
     c.delay_scale = 0.0;
+    (c, fake)
+}
+
+#[test]
+fn subscription_oauth_stream_envelope_headers_and_sse_unwrap() {
+    let store = temp_store("stream");
+    let acct = agy_account("ya29.valid-token", 2_000_000_000);
+    store.save(&acct).unwrap();
+    store.set_active(&acct.id).unwrap();
+
+    let wrapped_sse = sse_body(&[
+        Json::parse(r#"{"response":{"candidates":[{"content":{"role":"model","parts":[{"text":"hello "}]}}]},"traceId":"tr-1"}"#).unwrap(),
+        Json::parse(r#"{"response":{"candidates":[{"content":{"role":"model","parts":[{"text":"world"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":12,"cachedContentTokenCount":3,"candidatesTokenCount":5,"thoughtsTokenCount":2}},"traceId":"tr-1"}"#).unwrap(),
+    ]);
+    let cfg = SubscriptionOAuth::new().with_store(store.clone()).with_clock(|| 1_700_000_000);
+    let (c, fake) = sub_client(cfg, vec![(200, wrapped_sse.clone()), (200, wrapped_sse)]);
+    assert!(c.user_agent.contains("antigravity"), "default UA must contain antigravity: {}", c.user_agent);
+
+    let abort = AtomicBool::new(false);
+    let msgs = vec![Msg::User(vec!["hi".into()])];
+    let r = c.stream(&req("sys", &msgs, &[], &abort), &mut |_| {}).unwrap();
+    assert_eq!(r.stop, Stop::End);
+    assert!(matches!(&r.blocks[..], [Block::Text(t)] if t == "hello world"));
+    assert_eq!((r.usage.prompt, r.usage.cache_hit, r.usage.output), (12, 3, 7));
+
+    // Also verify Purpose::Compaction sets requestType = "checkpoint".
+    let compact_req = Req { system: "sys", messages: &msgs, tools: &[], max_tokens: 0, effort: "medium", session: "sess-99", purpose: Purpose::Compaction, abort: &abort };
+    c.stream(&compact_req, &mut |_| {}).unwrap();
+
+    let seen = fake.seen.lock().unwrap();
+    assert_eq!(seen.len(), 2);
+    assert_eq!(seen[0].0, "http://mock/v1internal:streamGenerateContent?alt=sse");
+    assert!(seen[0].1.iter().any(|(k, v)| k == "authorization" && v == "Bearer ya29.valid-token"));
+    assert!(!seen[0].1.iter().any(|(k, _)| k == "x-goog-api-key"));
+    assert!(seen[0].1.iter().any(|(k, v)| k == "user-agent" && v.contains("antigravity")));
+
+    let env0 = Json::parse(&seen[0].2).unwrap();
+    assert_eq!(env0.str("project"), Some("aicode-consumers"));
+    assert!(env0.str("requestId").is_some_and(|s| !s.is_empty()));
+    assert_eq!(env0.str("model"), Some("gemini-4-neon"));
+    assert_eq!(env0.str("userAgent"), Some("antigravity"));
+    assert_eq!(env0.str("requestType"), Some("agent"));
+    let inner0 = env0.get("request").unwrap();
+    assert_eq!(inner0.str("sessionId"), Some("s"));
+    assert!(inner0.get("contents").is_some());
+
+    let env1 = Json::parse(&seen[1].2).unwrap();
+    assert_eq!(env1.str("requestType"), Some("checkpoint"));
+    assert_eq!(env1.get("request").unwrap().str("sessionId"), Some("sess-99"));
+
+    let _ = std::fs::remove_dir_all(&store.dir);
+}
+
+#[test]
+fn subscription_oauth_auto_refreshes_expiring_token() {
+    let store = temp_store("refresh");
+    // expires_at - now = 100s <= 300s refresh margin -> must refresh.
+    let acct = agy_account("ya29.old-token", 1_700_000_100);
+    store.save(&acct).unwrap();
+    store.set_active(&acct.id).unwrap();
+
+    let auth_t = Arc::new(MockAuthTransport {
+        replies: Mutex::new(vec![(200, r#"{"access_token":"ya29.fresh-token","expires_in":3600,"token_type":"Bearer"}"#.into())]),
+        seen: Mutex::new(vec![]),
+    });
+    let wrapped_sse = sse_body(&[Json::parse(r#"{"response":{"candidates":[{"content":{"role":"model","parts":[{"text":"refreshed"}]},"finishReason":"STOP"}]}}"#).unwrap()]);
+    let cfg = SubscriptionOAuth::new().with_store(store.clone()).with_transport(auth_t.clone()).with_clock(|| 1_700_000_000);
+    let (c, fake) = sub_client(cfg, vec![(200, wrapped_sse)]);
+
+    let abort = AtomicBool::new(false);
+    let msgs = vec![Msg::User(vec!["ping".into()])];
+    let r = c.stream(&req("sys", &msgs, &[], &abort), &mut |_| {}).unwrap();
+    assert!(matches!(&r.blocks[..], [Block::Text(t)] if t == "refreshed"));
+
+    // Verify refresh endpoint was called and new token was sent + persisted.
+    let auth_seen = auth_t.seen.lock().unwrap();
+    assert_eq!(auth_seen.len(), 1);
+    assert_eq!(auth_seen[0].0, mh_auth::agy::TOKEN_URL);
+    assert!(auth_seen[0].1.contains("grant_type=refresh_token"));
+    assert!(auth_seen[0].1.contains("refresh_token=rt-stable-123"));
+
+    let api_seen = fake.seen.lock().unwrap();
+    assert!(api_seen[0].1.iter().any(|(k, v)| k == "authorization" && v == "Bearer ya29.fresh-token"));
+
+    let saved = store.load(&acct.id).unwrap().unwrap();
+    assert_eq!(saved.access_token, "ya29.fresh-token");
+    assert_eq!(saved.refresh_token.as_deref(), Some("rt-stable-123"));
+    assert_eq!(saved.expires_at, 1_700_003_600);
+
+    let _ = std::fs::remove_dir_all(&store.dir);
+}
+
+#[test]
+fn subscription_oauth_fetch_available_models_map_and_array() {
+    let store = temp_store("models");
+    let acct = agy_account("ya29.models-token", 2_000_000_000);
+    store.save(&acct).unwrap();
+    store.set_active(&acct.id).unwrap();
+
+    let cfg = SubscriptionOAuth::new().with_store(store.clone()).with_clock(|| 1_700_000_000);
+    let (c, fake) = sub_client(
+        cfg,
+        vec![
+            (200, br#"{"models":{"gemini-4-neon":{"displayName":"Gemini 4 Neon"},"models/claude-sonnet-4-5":{}}}"#.to_vec()),
+            (200, br#"{"models":[{"name":"models/gemini-4-carbon"},{"id":"gemini-4-hydrogen"},"gemini-2.5-pro"]}"#.to_vec()),
+        ],
+    );
+
+    let ms1 = c.list_models().unwrap();
+    assert_eq!(ms1, vec!["claude-sonnet-4-5", "gemini-4-neon"]);
+    let ms2 = c.list_models().unwrap();
+    assert_eq!(ms2, vec!["gemini-2.5-pro", "gemini-4-carbon", "gemini-4-hydrogen"]);
+
+    let seen = fake.seen.lock().unwrap();
+    assert_eq!(seen[0].0, "http://mock/v1internal:fetchAvailableModels");
+    assert_eq!(seen[0].2, r#"{"project":"aicode-consumers"}"#);
+    assert!(seen[0].1.iter().any(|(k, v)| k == "authorization" && v == "Bearer ya29.models-token"));
+    assert!(seen[0].1.iter().any(|(k, v)| k == "user-agent" && v.contains("antigravity")));
+
+    let _ = std::fs::remove_dir_all(&store.dir);
+}
+
+#[test]
+fn subscription_oauth_missing_account_returns_error() {
+    let store = temp_store("empty");
+    let cfg = SubscriptionOAuth::new().with_store(store.clone());
+    let (c, _) = sub_client(cfg, vec![]);
     let abort = AtomicBool::new(false);
     let e = c.stream(&req("", &[], &[], &abort), &mut |_| {}).err().unwrap();
-    assert!(e.contains("not implemented"), "{}", e);
+    assert!(e.contains("not_signed_in") || e.contains("no active account"), "{}", e);
+    let _ = std::fs::remove_dir_all(&store.dir);
 }
 
 #[test]

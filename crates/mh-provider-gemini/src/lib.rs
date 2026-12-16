@@ -18,12 +18,112 @@ use mh_core::json::Json;
 use mh_core::msg::{Reply, ABORTED};
 use mh_core::provider::{Ev, Provider, Purpose, Req};
 use mh_core::util::sleep_unless_aborted;
+use std::fmt;
 use std::io::Read;
 use std::sync::atomic::Ordering;
+use std::sync::Arc;
 use std::time::Duration;
 
 pub const DEFAULT_BASE_URL: &str = "https://generativelanguage.googleapis.com";
+pub const CLOUDCODE_BASE_URL: &str = "https://daily-cloudcode-pa.googleapis.com";
+pub const CLOUDCODE_PROJECT: &str = "aicode-consumers";
 pub const API_VERSION: &str = "v1beta";
+
+/// Default User-Agent for Cloud Code / Antigravity subscription OAuth.
+/// Must contain `antigravity` or the server rejects with 403 `SUBSCRIPTION_REQUIRED`.
+pub fn default_antigravity_user_agent() -> String {
+    let os = match std::env::consts::OS {
+        "macos" => "darwin",
+        other => other,
+    };
+    let arch = match std::env::consts::ARCH {
+        "aarch64" => "arm64",
+        "x86_64" => "amd64",
+        other => other,
+    };
+    format!(
+        "antigravity/cli/1.5.12 (aidev_client; os_type={}; arch={}; cl=1024904911; auth_method=consumer)",
+        os, arch
+    )
+}
+
+/// Configuration for Google AI Ultra / Pro subscription OAuth (Cloud Code / Antigravity).
+#[derive(Clone)]
+pub struct SubscriptionOAuth {
+    /// Optional account selector (id / email / account_id); `None` uses the active account.
+    pub account: Option<String>,
+    /// Cloud Code project id sent in the request envelope (default `"aicode-consumers"`).
+    pub project: String,
+    /// Optional custom credential store (default `mh_auth::Store::for_provider(Provider::Agy)`).
+    pub store: Option<mh_auth::Store>,
+    /// Optional custom OAuth refresh transport (default `mh_auth::CoreTransport::from_env`).
+    pub auth_transport: Option<Arc<dyn mh_auth::Transport>>,
+    /// Optional forward proxy for OAuth token refresh when `auth_transport` is `None`.
+    pub proxy: Option<String>,
+    /// Optional clock for deterministic token expiry checks in tests (default `mh_auth::unix_now`).
+    pub clock: Option<fn() -> u64>,
+}
+
+impl Default for SubscriptionOAuth {
+    fn default() -> Self {
+        SubscriptionOAuth {
+            account: None,
+            project: CLOUDCODE_PROJECT.to_string(),
+            store: None,
+            auth_transport: None,
+            proxy: None,
+            clock: None,
+        }
+    }
+}
+
+impl SubscriptionOAuth {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn with_account(mut self, account: Option<String>) -> Self {
+        self.account = account;
+        self
+    }
+
+    pub fn with_project(mut self, project: impl Into<String>) -> Self {
+        self.project = project.into();
+        self
+    }
+
+    pub fn with_store(mut self, store: mh_auth::Store) -> Self {
+        self.store = Some(store);
+        self
+    }
+
+    pub fn with_transport(mut self, transport: Arc<dyn mh_auth::Transport>) -> Self {
+        self.auth_transport = Some(transport);
+        self
+    }
+
+    pub fn with_proxy(mut self, proxy: Option<String>) -> Self {
+        self.proxy = proxy;
+        self
+    }
+
+    pub fn with_clock(mut self, clock: fn() -> u64) -> Self {
+        self.clock = Some(clock);
+        self
+    }
+}
+
+impl fmt::Debug for SubscriptionOAuth {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SubscriptionOAuth")
+            .field("account", &self.account)
+            .field("project", &self.project)
+            .field("store", &self.store)
+            .field("auth_transport", &self.auth_transport.as_ref().map(|_| "<custom>"))
+            .field("proxy", &self.proxy)
+            .finish()
+    }
+}
 
 /// How requests are authenticated.
 #[derive(Clone, Debug)]
@@ -32,8 +132,24 @@ pub enum Auth {
     ApiKey(String),
     /// Vertex AI (project/location + ADC token). Interface only: not implemented.
     Vertex { project: String, location: String },
-    /// Google AI Ultra / Pro subscription OAuth. Interface slot; not implemented yet.
+    /// Google AI Ultra / Pro subscription OAuth with default store, active account, and `"aicode-consumers"` project.
     SubscriptionOAuth,
+    /// Google AI Ultra / Pro subscription OAuth with explicit configuration.
+    SubscriptionOAuthWith(SubscriptionOAuth),
+}
+
+impl Auth {
+    pub fn is_subscription(&self) -> bool {
+        matches!(self, Auth::SubscriptionOAuth | Auth::SubscriptionOAuthWith(_))
+    }
+
+    fn subscription_cfg(&self) -> Option<SubscriptionOAuth> {
+        match self {
+            Auth::SubscriptionOAuth => Some(SubscriptionOAuth::default()),
+            Auth::SubscriptionOAuthWith(cfg) => Some(cfg.clone()),
+            _ => None,
+        }
+    }
 }
 
 /// One HTTP response: status, `Retry-After` (if any) and the body stream.
@@ -104,11 +220,22 @@ pub struct Client {
 
 impl Client {
     pub fn new(base_url: &str, auth: Auth, model: &str) -> Client {
+        let is_sub = auth.is_subscription();
+        let resolved_base = if base_url.is_empty() && is_sub {
+            CLOUDCODE_BASE_URL
+        } else {
+            base_url
+        };
+        let user_agent = if is_sub {
+            default_antigravity_user_agent()
+        } else {
+            format!("minimal-harness-gemini/{} ({}; {})", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH)
+        };
         Client {
-            base_url: base_url.trim_end_matches('/').to_string(),
+            base_url: resolved_base.trim_end_matches('/').to_string(),
             auth,
             model: model.to_string(),
-            user_agent: format!("minimal-harness-gemini/{} ({}; {})", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH),
+            user_agent,
             cfg: wire::GenCfg::for_model(model),
             transport: Box::new(HttpTransport { proxy: None, timeout: Duration::from_secs(300) }),
             dump: None,
@@ -122,7 +249,23 @@ impl Client {
         match &self.auth {
             Auth::ApiKey(k) => Ok(vec![("x-goog-api-key", k.clone())]),
             Auth::Vertex { .. } => Err("Vertex AI auth is not implemented in minimal-harness (use a Gemini API key)".into()),
-            Auth::SubscriptionOAuth => Err("Google AI subscription OAuth is not implemented yet (use GEMINI_API_KEY)".into()),
+            Auth::SubscriptionOAuth | Auth::SubscriptionOAuthWith(_) => {
+                let cfg = self.auth.subscription_cfg().unwrap();
+                let store = match cfg.store {
+                    Some(s) => s,
+                    None => mh_auth::Store::for_provider(mh_auth::Provider::Agy).map_err(|e| e.to_string())?,
+                };
+                let clock = cfg.clock.unwrap_or(mh_auth::unix_now);
+                let acct = match cfg.auth_transport {
+                    Some(ref t) => mh_auth::fresh_account_in(&store, mh_auth::Provider::Agy, cfg.account.as_deref(), t.as_ref(), clock),
+                    None => {
+                        let t = mh_auth::CoreTransport::from_env(cfg.proxy.clone(), None);
+                        mh_auth::fresh_account_in(&store, mh_auth::Provider::Agy, cfg.account.as_deref(), &t, clock)
+                    }
+                }
+                .map_err(|e| format!("AGY subscription auth: {}", e))?;
+                Ok(vec![("authorization", format!("Bearer {}", acct.access_token))])
+            }
         }
     }
 
@@ -133,30 +276,101 @@ impl Client {
     }
 
     pub fn body(&self, r: &Req) -> Json {
-        if let Some(f) = &self.body_hook {
-            return f(r);
-        }
-        let cfg = match r.purpose {
-            Purpose::Step => self.cfg.with_effort(r.effort),
-            // gemini-cli's `chat-compression-*` aliases carry no config of their own; captured
-            // requests show the model's chat config (Gemini 3: chat-base-3, thinking HIGH).
-            Purpose::Compaction => self.cfg.clone(),
-            // Aux requests use the `base` alias: temperature 0, topP 1.
-            Purpose::Aux => wire::GenCfg::base(),
+        let mut inner = if let Some(f) = &self.body_hook {
+            f(r)
+        } else {
+            let cfg = match r.purpose {
+                Purpose::Step => self.cfg.with_effort(r.effort),
+                // gemini-cli's `chat-compression-*` aliases carry no config of their own; captured
+                // requests show the model's chat config (Gemini 3: chat-base-3, thinking HIGH).
+                Purpose::Compaction => self.cfg.clone(),
+                // Aux requests use the `base` alias: temperature 0, topP 1.
+                Purpose::Aux => wire::GenCfg::base(),
+            };
+            wire::body(r, &cfg)
         };
-        wire::body(r, &cfg)
+        if let Some(cfg) = self.auth.subscription_cfg() {
+            if !r.session.is_empty() && inner.get("sessionId").is_none() {
+                inner.set("sessionId", r.session);
+            }
+            let request_type = match r.purpose {
+                Purpose::Compaction => "checkpoint",
+                _ => "agent",
+            };
+            let request_id = format!("agent-{:016x}-{:016x}", mh_core::util::now_ms(), mh_core::util::rand64());
+            let project = if cfg.project.is_empty() { CLOUDCODE_PROJECT } else { cfg.project.as_str() };
+            return Json::obj()
+                .with("project", project)
+                .with("requestId", request_id)
+                .with("model", self.model.as_str())
+                .with("userAgent", "antigravity")
+                .with("requestType", request_type)
+                .with("request", inner);
+        }
+        inner
     }
 
     fn url(&self, method: &str) -> String {
         format!("{}/{}/models/{}:{}", self.base_url, API_VERSION, self.model, method)
     }
 
+    fn stream_url(&self) -> String {
+        if self.auth.is_subscription() {
+            format!("{}/v1internal:streamGenerateContent?alt=sse", self.base_url)
+        } else {
+            format!("{}?alt=sse", self.url("streamGenerateContent"))
+        }
+    }
+
     fn delay(&self, ms: u64) -> u64 {
         (ms as f64 * self.delay_scale) as u64
     }
 
-    /// `GET /v1beta/models`: model ids (without the `models/` prefix) that support generateContent.
+    /// List usable model ids.
+    /// - `ApiKey`: `GET /v1beta/models` (ids without the `models/` prefix that support generateContent).
+    /// - `SubscriptionOAuth`: `POST /v1internal:fetchAvailableModels` with `{"project":"aicode-consumers"}`.
     pub fn list_models(&self) -> Result<Vec<String>, String> {
+        if let Some(cfg) = self.auth.subscription_cfg() {
+            let url = format!("{}/v1internal:fetchAvailableModels", self.base_url);
+            let project = if cfg.project.is_empty() { CLOUDCODE_PROJECT } else { cfg.project.as_str() };
+            let body = Json::obj().with("project", project).to_string();
+            let r = self.transport.post(&url, &self.headers()?, body.as_bytes())?;
+            let st = r.status;
+            let txt = read_text(r.body, 8 << 20);
+            if st / 100 != 2 {
+                return Err(format!("Gemini HTTP {}: {}", st, error_message(&txt)));
+            }
+            let j = Json::parse(&txt).map_err(|e| format!("fetchAvailableModels: bad JSON: {}", e))?;
+            let mut out = Vec::new();
+            match j.get("models") {
+                Some(Json::Obj(entries)) => {
+                    for (k, _) in entries {
+                        let id = k.trim_start_matches("models/").to_string();
+                        if !id.is_empty() && !out.contains(&id) {
+                            out.push(id);
+                        }
+                    }
+                }
+                Some(Json::Arr(items)) => {
+                    for m in items {
+                        let id = m
+                            .as_str()
+                            .or_else(|| m.str("name"))
+                            .or_else(|| m.str("id"))
+                            .or_else(|| m.str("model"))
+                            .map(|s| s.trim_start_matches("models/").to_string());
+                        if let Some(id) = id.filter(|s| !s.is_empty()) {
+                            if !out.contains(&id) {
+                                out.push(id);
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+            out.sort();
+            return Ok(out);
+        }
         let mut out = Vec::new();
         let mut token = String::new();
         loop {
@@ -228,7 +442,7 @@ impl Provider for Client {
                 let _ = writeln!(f, "{}", payload);
             }
         }
-        let url = format!("{}?alt=sse", self.url("streamGenerateContent"));
+        let url = self.stream_url();
         let headers = self.headers()?;
         let mut connect_attempt = 0u32; // failed attempts before a stream opened
         let mut stream_attempt = 0u32; // failed attempts after a stream opened (or invalid content)

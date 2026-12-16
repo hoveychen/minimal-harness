@@ -12,6 +12,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "mh-auth"
+version = "0.1.0"
+dependencies = [
+ "mh-core",
+]
+
+[[package]]
 name = "mh-core"
 version = "0.1.0"
 dependencies = [
@@ -86,6 +93,7 @@ dependencies = [
 name = "mh-provider"
 version = "0.1.0"
 dependencies = [
+ "mh-auth",
  "mh-core",
 ]
 
@@ -93,6 +101,7 @@ dependencies = [
 name = "mh-provider-gemini"
 version = "0.1.0"
 dependencies = [
+ "mh-auth",
  "mh-core",
 ]
 
@@ -107,6 +116,7 @@ dependencies = [
 name = "mh-siwc"
 version = "0.1.0"
 dependencies = [
+ "mh-auth",
  "mh-core",
  "mh-harness-dsh",
 ]
@@ -128,6 +138,7 @@ dependencies = [
 name = "minimal-harness-agy"
 version = "0.1.0"
 dependencies = [
+ "mh-auth",
  "mh-core",
  "mh-cua",
  "mh-harness-agy",
@@ -153,6 +164,7 @@ dependencies = [
 name = "minimal-harness-dsh"
 version = "0.1.0"
 dependencies = [
+ "mh-auth",
  "mh-core",
  "mh-cua",
  "mh-harness-dsh",

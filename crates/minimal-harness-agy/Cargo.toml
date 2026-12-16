@@ -17,6 +17,7 @@ tls = ["mh-core/tls"]
 cua = ["dep:mh-cua"]
 
 [dependencies]
+mh-auth = { path = "../mh-auth" }
 mh-core = { path = "../mh-core" }
 mh-provider-gemini = { path = "../mh-provider-gemini" }
 mh-harness-agy = { path = "../mh-harness-agy" }
