@@ -30,6 +30,7 @@ Provider (Gemini API):
   --auth A              api-key (default) | vertex | subscription  (only api-key is implemented)
   --model M             default gemini-4-neon                              env MH_MODEL
   --llm-proxy URL       forward proxy for model traffic                    env MH_LLM_PROXY
+  --user-agent UA       override HTTP User-Agent header                    env MH_USER_AGENT
   --dump-requests FILE  append every request body (JSONL)                  env MH_DUMP_REQUESTS
 Harness:
   --workdir DIR         default the current directory                      env MH_WORKDIR
@@ -43,6 +44,7 @@ struct Opts {
     auth: String,
     model: String,
     llm_proxy: Option<String>,
+    user_agent: Option<String>,
     dump: Option<String>,
     #[cfg(feature = "cua")]
     cua_driver: String,
@@ -50,7 +52,7 @@ struct Opts {
 }
 
 fn parse(args: &[String]) -> Result<(Opts, String), String> {
-    let mut o = Opts { base_url: mh_provider_gemini::DEFAULT_BASE_URL.into(), api_key: String::new(), auth: "api-key".into(), model: "gemini-4-neon".into(), llm_proxy: None, dump: None, #[cfg(feature = "cua")] cua_driver: mh_cua::DEFAULT.into(), cfg: Config::default() };
+    let mut o = Opts { base_url: mh_provider_gemini::DEFAULT_BASE_URL.into(), api_key: String::new(), auth: "api-key".into(), model: "gemini-4-neon".into(), llm_proxy: None, user_agent: None, dump: None, #[cfg(feature = "cua")] cua_driver: mh_cua::DEFAULT.into(), cfg: Config::default() };
     let mut kv: Vec<(String, String)> = Vec::new();
     for (env, key) in [
         ("GOOGLE_GEMINI_BASE_URL", "base_url"),
@@ -59,6 +61,7 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
         ("MH_API_KEY", "api_key"),
         ("MH_MODEL", "model"),
         ("MH_LLM_PROXY", "llm_proxy"),
+        ("MH_USER_AGENT", "user_agent"),
         ("MH_DUMP_REQUESTS", "dump_requests"),
         ("MH_WORKDIR", "workdir"),
         ("MH_EFFORT", "effort"),
@@ -103,6 +106,7 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
             "auth" => o.auth = v,
             "model" => o.model = v,
             "llm_proxy" => o.llm_proxy = opt(v),
+            "user_agent" => o.user_agent = opt(v),
             "dump_requests" => o.dump = opt(v),
             "workdir" => c.workdir = std::path::PathBuf::from(v),
             "effort" => c.effort = v,
@@ -133,6 +137,9 @@ fn client(o: &Opts) -> Result<Client, String> {
         a => return Err(format!("unknown auth {}", a)),
     };
     let mut c = Client::new(&o.base_url, auth, &o.model);
+    if let Some(ua) = &o.user_agent {
+        c.user_agent = ua.clone();
+    }
     c.transport = Box::new(HttpTransport { proxy: o.llm_proxy.clone(), timeout: Duration::from_secs(300) });
     c.dump = o.dump.clone();
     Ok(c)

@@ -1,27 +1,16 @@
 # mh-siwc — ChatGPT plan provider via "Sign in with ChatGPT"
 
-Lets a user run minimal-harness on **their own** ChatGPT plan, using OpenAI's official
-[Sign in with ChatGPT](https://developers.openai.com/siwc) flow for open-source tools
-("ChatGPT plan usage"). Implemented from OpenAI's public documentation; no OpenAI code is included.
+Runs minimal-harness on a ChatGPT plan using OpenAI's
+[Sign in with ChatGPT](https://developers.openai.com/siwc) flow ("ChatGPT plan usage").
 
-## Terms and limits
+## Registration & storage
 
-Use is governed by the [Sign in with ChatGPT terms](https://openai.com/policies/sign-in-with-chatgpt-terms/).
-In particular:
-
-- **Our own identity.** On first sign-in minimal-harness registers itself through dynamic
-  registration (`client_id=dynamic_agent_client`, `agent_name_hint=minimal-harness`, plus a random
-  per-host `ext_agent_host_id`), then uses the client id OpenAI issues for that account. It never
-  uses another application's client id and never presents itself as another application.
-- **Local, per-user credentials.** Tokens are stored only on the user's machine
-  (`~/.config/minimal-harness/chatgpt/`, files `0600`, directory `0700`; override with
-  `MH_SIWC_HOME`). They are never logged, uploaded or shared.
-- **No resale, no sharing.** Do not charge for access through this provider and do not let other
-  people use your signed-in session (for example by exposing it as a shared service).
-- **Subagent / MCP use** of this provider is allowed for the signed-in user's own work, under the
-  same terms.
-- Usage counts against the user's plan limits; see [ChatGPT Settings → Usage](https://chatgpt.com/settings/usage).
-  Users can disconnect the app there at any time.
+- On first sign-in, minimal-harness registers dynamically (`client_id=dynamic_agent_client`,
+  `agent_name_hint=minimal-harness`, plus a random per-host `ext_agent_host_id`), then reuses the
+  issued client id for that account.
+- Tokens are stored locally under `~/.config/minimal-harness/chatgpt/` (files `0600`, directory
+  `0700`; override with `MH_SIWC_HOME`).
+- Usage counts against the account's plan limits ([ChatGPT Settings → Usage](https://chatgpt.com/settings/usage)).
 
 ## What is implemented
 

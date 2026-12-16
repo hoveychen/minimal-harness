@@ -31,11 +31,10 @@ models, `codex` for OpenAI models (API key or ChatGPT plan), `agy` or `gemini` f
 To use one as another agent's subagent or inside an app, you need `dsh`, `codex` or `agy`
 (`minimal-harness-gemini` has no `stdio` / `mcp` mode yet).
 
-What these programs are not: they do not present themselves as the upstream clients. Requests carry
-our own User-Agent (`minimal-harness/0.1.0`, `minimal-harness-codex/0.1.0 (…)`, …). The agy-like
-harness uses only the public Gemini API with an API key — not Antigravity's Cloud Code backend and
-not its sign-in. The codex-like harness never uses Codex's OAuth client id; with a ChatGPT plan it
-registers its own client through OpenAI's Sign in with ChatGPT for open-source tools.
+Requests carry minimal-harness's own User-Agent (`minimal-harness/0.1.0`,
+`minimal-harness-codex/0.1.0 (…)`, …). The `agy` harness targets the public Gemini API with an API
+key (not Cloud Code); ChatGPT plan sign-in uses OpenAI's Sign in with ChatGPT dynamic client
+registration.
 
 ## Install
 
@@ -85,7 +84,7 @@ From a checkout: `cargo build --release -p minimal-harness-dsh` → `target/rele
 | program | how | variables / flags |
 |---|---|---|
 | `dsh` | DeepSeek API key | `DEEPSEEK_API_KEY` (or `--api-key`); `DEEPSEEK_BASE_URL` / `--base-url` (default `https://api.deepseek.com/anthropic`) |
-| `dsh`, `codex` | your ChatGPT plan | `minimal-harness-dsh login` (or `minimal-harness-codex login`) opens the browser for OpenAI's Sign in with ChatGPT, then run with `--provider chatgpt`. `accounts`, `models`, `refresh`, `logout` manage the saved sign-ins (`~/.config/minimal-harness/chatgpt`). Terms and limits: [crates/mh-siwc/README.md](crates/mh-siwc/README.md) — your own plan, for your own work; no sharing or reselling access. |
+| `dsh`, `codex` | your ChatGPT plan | `minimal-harness-dsh login` (or `minimal-harness-codex login`) opens the browser for OpenAI's Sign in with ChatGPT, then run with `--provider chatgpt`. `accounts`, `models`, `refresh`, `logout` manage the saved sign-ins (`~/.config/minimal-harness/chatgpt`). Details: [crates/mh-siwc/README.md](crates/mh-siwc/README.md). |
 | `codex` | OpenAI API key | `OPENAI_API_KEY` (or `--api-key`); `OPENAI_BASE_URL` / `--base-url` (default `https://api.openai.com/v1`) |
 | `agy`, `gemini` | Google AI Studio API key | `GEMINI_API_KEY` (or `--api-key`); `GOOGLE_GEMINI_BASE_URL` / `--base-url`. Vertex AI and subscription sign-in are not implemented. Google AI Ultra subscribers can claim the monthly Gemini API credit in AI Studio and use it through an API key. |
 

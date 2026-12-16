@@ -247,7 +247,7 @@ fn subscription_auth_is_interface_only() {
     c.delay_scale = 0.0;
     let abort = AtomicBool::new(false);
     let e = c.stream(&req("", &[], &[], &abort), &mut |_| {}).err().unwrap();
-    assert!(e.contains("AI Studio"), "{}", e);
+    assert!(e.contains("not implemented"), "{}", e);
 }
 
 #[test]

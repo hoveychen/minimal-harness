@@ -38,6 +38,7 @@ Provider (DeepSeek official API):
   --model M             default deepseek-flash                      env MH_MODEL
   --protocol P          messages | chat                             env MH_PROTOCOL
   --llm-proxy URL       forward proxy for model traffic             env MH_LLM_PROXY
+  --user-agent UA       override HTTP User-Agent header             env MH_USER_AGENT
   --dump-requests FILE  append every request body (JSONL)           env MH_DUMP_REQUESTS
 Harness:
   --workdir DIR         default the current directory               env MH_WORKDIR
@@ -56,6 +57,7 @@ pub(crate) struct Opts {
     model: String,
     protocol: Protocol,
     llm_proxy: Option<String>,
+    user_agent: Option<String>,
     dump: Option<String>,
     #[cfg(feature = "chatgpt")]
     sel: chatgpt::Sel,
@@ -73,6 +75,7 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
         model: if cfg!(feature = "chatgpt") { String::new() } else { "deepseek-flash".into() },
         protocol: Protocol::Messages,
         llm_proxy: None,
+        user_agent: None,
         dump: None,
         #[cfg(feature = "chatgpt")]
         sel: chatgpt::Sel::default(),
@@ -89,6 +92,7 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
         ("MH_MODEL", "model"),
         ("MH_PROTOCOL", "protocol"),
         ("MH_LLM_PROXY", "llm_proxy"),
+        ("MH_USER_AGENT", "user_agent"),
         ("MH_DUMP_REQUESTS", "dump_requests"),
         ("MH_WORKDIR", "workdir"),
         ("MH_EFFORT", "effort"),
@@ -153,6 +157,7 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
                 }
             }
             "llm_proxy" => o.llm_proxy = opt(v),
+            "user_agent" => o.user_agent = opt(v),
             "dump_requests" => o.dump = opt(v),
             "workdir" => c.workdir = std::path::PathBuf::from(v),
             "effort" => c.effort = v,
@@ -273,7 +278,7 @@ const MISSING_KEY: &str = "missing DeepSeek API key: set DEEPSEEK_API_KEY or --a
 /// The provider the flags select (checked before any request: a missing key is a usage error).
 pub(crate) fn provider(o: &Opts) -> Result<Arc<dyn Provider>, String> {
     #[cfg(feature = "chatgpt")]
-    if let Some(p) = chatgpt::build(&o.sel, &o.model, o.llm_proxy.clone(), o.dump.clone()) {
+    if let Some(p) = chatgpt::build(&o.sel, &o.model, o.llm_proxy.clone(), o.user_agent.clone(), o.dump.clone()) {
         return p;
     }
     if o.api_key.is_empty() {
@@ -281,6 +286,9 @@ pub(crate) fn provider(o: &Opts) -> Result<Arc<dyn Provider>, String> {
     }
     let mut client = Client::new(o.protocol, &o.base_url, &o.api_key, &o.model);
     client.proxy = o.llm_proxy.clone();
+    if let Some(ua) = &o.user_agent {
+        client.user_agent = ua.clone();
+    }
     client.dump = o.dump.clone();
     Ok(Arc::new(client))
 }

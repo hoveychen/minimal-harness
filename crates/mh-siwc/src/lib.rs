@@ -1,12 +1,9 @@
-//! Sign in with ChatGPT (SIWC) client for minimal-harness, implemented from OpenAI's public
-//! documentation (<https://developers.openai.com/siwc>, "ChatGPT plan usage" section):
+//! Sign in with ChatGPT (SIWC) client for minimal-harness (<https://developers.openai.com/siwc>):
 //!
-//! * first sign-in registers **minimal-harness** itself via `client_id=dynamic_agent_client` +
+//! * first sign-in registers dynamically via `client_id=dynamic_agent_client` +
 //!   `agent_name_hint=minimal-harness` + this host's `ext_agent_host_id`; the issued client id is
-//!   saved and reused. No other application's client id is used.
-//! * tokens are stored only on this machine (0600 files), see [`store`].
-//! * usage is subject to <https://openai.com/policies/sign-in-with-chatgpt-terms/>: personal use of
-//!   the signed-in user's own plan; do not charge for access or share credentials between users.
+//!   saved and reused.
+//! * tokens are stored locally (0600 files), see [`store`].
 //!
 //! Zero dependencies; HTTP(S) goes through an injected [`transport::Transport`].
 
