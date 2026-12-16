@@ -1,12 +1,12 @@
-//! End to end with a mock Responses server: the dsh-like harness on the ChatGPT provider reads a
-//! file, edits it and finishes. Tool calls round-trip through the `harness` namespace.
+//! End to end with a mock Codex Responses server: the dsh-like harness on the ChatGPT/Codex
+//! provider reads a file, edits it and finishes. Tool calls round-trip through the `harness`
+//! namespace.
 
 use mh_core::json::Json;
 use mh_harness_dsh::{Agent, Config};
 use mh_siwc::provider::{ChatGpt, NAMESPACE};
-use mh_siwc::store::{Profile, PLAN_SCOPE};
 use mh_siwc::transport::{Request, Response, Transport};
-use mh_siwc::{Siwc, Store};
+use mh_siwc::{Account, AccountStatus, AuthProvider, Siwc, Store};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
@@ -24,10 +24,20 @@ fn ev(ty: &str) -> Json {
 }
 
 fn call_events(call_id: &str, name: &str, args: &str) -> Vec<Json> {
-    let item = Json::obj().with("type", "function_call").with("id", format!("fc_{}", call_id)).with("call_id", call_id).with("namespace", NAMESPACE).with("name", name).with("arguments", args);
+    let item = Json::obj()
+        .with("type", "function_call")
+        .with("id", format!("fc_{}", call_id))
+        .with("call_id", call_id)
+        .with("namespace", NAMESPACE)
+        .with("name", name)
+        .with("arguments", args);
     let mut added = item.clone();
     added.set("arguments", "");
-    let reasoning = Json::obj().with("type", "reasoning").with("id", format!("rs_{}", call_id)).with("summary", Json::Arr(vec![Json::obj().with("type", "summary_text").with("text", "thinking")])).with("encrypted_content", format!("ENC_{}", call_id));
+    let reasoning = Json::obj()
+        .with("type", "reasoning")
+        .with("id", format!("rs_{}", call_id))
+        .with("summary", Json::Arr(vec![Json::obj().with("type", "summary_text").with("text", "thinking")]))
+        .with("encrypted_content", format!("ENC_{}", call_id));
     vec![
         ev("response.created"),
         ev("response.reasoning_summary_text.delta").with("delta", "thinking"),
@@ -41,27 +51,46 @@ fn call_events(call_id: &str, name: &str, args: &str) -> Vec<Json> {
 }
 
 fn usage() -> Json {
-    Json::obj().with("input_tokens", 100u64).with("input_tokens_details", Json::obj().with("cached_tokens", 40u64)).with("output_tokens", 7u64)
+    Json::obj()
+        .with("input_tokens", 100u64)
+        .with("input_tokens_details", Json::obj().with("cached_tokens", 40u64))
+        .with("output_tokens", 7u64)
 }
 
 impl Transport for Mock {
     fn send(&self, req: Request) -> Result<Response, String> {
         assert_eq!(req.url, mh_siwc::responses::RESPONSES_URL);
-        assert!(req.headers.iter().any(|h| h.0 == "authorization" && h.1 == "Bearer AT"));
+        assert!(req.headers.iter().any(|(k, v)| k.eq_ignore_ascii_case("authorization") && v == "Bearer AT"));
+        assert!(req.headers.iter().any(|(k, v)| k.eq_ignore_ascii_case("chatgpt-account-id") && v == "acc_dsh_1"));
         let body = Json::parse(std::str::from_utf8(&req.body).unwrap()).unwrap();
         let input = body.get("input").unwrap().as_arr().unwrap();
         let outputs = input.iter().filter(|i| i.str("type") == Some("function_call_output")).count();
         let has_tools = body.get("tools").is_some();
         self.bodies.lock().unwrap().push(body.clone());
         let evs = if !has_tools {
-            let msg = Json::obj().with("type", "message").with("role", "assistant").with("content", Json::Arr(vec![Json::obj().with("type", "output_text").with("text", "aux")]));
+            let msg = Json::obj()
+                .with("type", "message")
+                .with("role", "assistant")
+                .with("content", Json::Arr(vec![Json::obj().with("type", "output_text").with("text", "aux")]));
             vec![ev("response.completed").with("response", Json::obj().with("output", Json::Arr(vec![msg])).with("usage", usage()))]
         } else {
             match outputs {
                 0 => call_events("c1", "read", &Json::obj().with("file_path", self.file.as_str()).to_string()),
-                1 => call_events("c2", "edit", &Json::obj().with("file_path", self.file.as_str()).with("old_string", "hello").with("new_string", "goodbye").to_string()),
+                1 => call_events(
+                    "c2",
+                    "edit",
+                    &Json::obj()
+                        .with("file_path", self.file.as_str())
+                        .with("old_string", "hello")
+                        .with("new_string", "goodbye")
+                        .to_string(),
+                ),
                 _ => {
-                    let msg = Json::obj().with("type", "message").with("id", "msg_1").with("role", "assistant").with("content", Json::Arr(vec![Json::obj().with("type", "output_text").with("text", "Done.")]));
+                    let msg = Json::obj()
+                        .with("type", "message")
+                        .with("id", "msg_1")
+                        .with("role", "assistant")
+                        .with("content", Json::Arr(vec![Json::obj().with("type", "output_text").with("text", "Done.")]));
                     vec![
                         ev("response.output_text.delta").with("delta", "Do"),
                         ev("response.output_text.delta").with("delta", "ne."),
@@ -72,7 +101,11 @@ impl Transport for Mock {
                 }
             }
         };
-        Ok(Response { status: 200, headers: vec![("content-type".into(), "text/event-stream; charset=utf-8".into())], body: Box::new(std::io::Cursor::new(sse(&evs).into_bytes())) })
+        Ok(Response::from_bytes(
+            200,
+            vec![("content-type".into(), "text/event-stream; charset=utf-8".into())],
+            sse(&evs).into_bytes(),
+        ))
     }
 }
 
@@ -89,24 +122,26 @@ fn dsh_reads_edits_and_finishes_on_chatgpt() {
     let file = work.join("greet.txt");
     std::fs::write(&file, "hello world\n").unwrap();
 
-    let store = Store::new(home.join("chatgpt"));
+    let store = Store::new(home.join("codex"));
     let now = mh_siwc::unix_now();
     store
-        .save(&Profile {
-            client_id: "oaiapp_t".into(),
-            ext_agent_host_id: "urn:uuid:t".into(),
-            status: "connected".into(),
-            issuer: mh_siwc::jwt::ISSUER.into(),
-            access_token: Some("AT".into()),
+        .save(&Account {
+            id: "u_dsh".into(),
+            provider: AuthProvider::Codex,
+            email: Some("dsh@example.com".into()),
+            name: None,
+            account_id: Some("acc_dsh_1".into()),
+            plan: Some("Codex Plus".into()),
+            access_token: "AT".into(),
             refresh_token: Some("RT".into()),
-            token_type: Some("Bearer".into()),
-            expires_in: 3600,
-            scopes: vec!["openid".into(), PLAN_SCOPE.into()],
+            id_token: None,
+            expires_at: now + 3600,
+            scopes: vec!["openid".into(), "offline_access".into()],
+            status: AccountStatus::Active,
             saved_at: now,
-            ..Default::default()
         })
         .unwrap();
-    store.set_active("oaiapp_t").unwrap();
+    store.set_active("u_dsh").unwrap();
 
     let bodies = Arc::new(Mutex::new(Vec::new()));
     let siwc = Siwc::new(Box::new(Mock { file: file.display().to_string(), bodies: bodies.clone() }), store);

@@ -4,9 +4,10 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Sign in with ChatGPT (SIWC) client and ChatGPT-plan provider for minimal-harness: OAuth/PKCE loopback sign-in, dynamic registration, ID-token (RS256) verification, local profiles, refresh, model list, Responses streaming, and the mh-core Provider over it."
+description = "ChatGPT/Codex native subscription client and mh-core Provider for minimal-harness: delegates OAuth/PKCE, account store and token refresh to mh-auth (Provider::Codex) and talks to the Codex subscription backend."
 
 [dependencies]
+mh-auth = { path = "../mh-auth" }
 mh-core = { path = "../mh-core" }
 
 [dev-dependencies]

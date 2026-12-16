@@ -1,19 +1,24 @@
-//! The ChatGPT provider in this binary (`chatgpt` feature): `--provider chatgpt`, `--account`, and
-//! the account subcommands from `mh_siwc::cli`. Without the feature none of this is compiled, so
-//! the DeepSeek-only binary is unchanged.
+//! The ChatGPT / Codex subscription provider in this binary (`chatgpt` feature):
+//! `--provider chatgpt` (or `codex`), `--account`, and the account/model subcommands from
+//! `mh_siwc::cli`. Without the feature none of this is compiled, so the DeepSeek-only binary is
+//! unchanged.
 
 use mh_core::provider::Provider;
 use std::sync::Arc;
 
 pub const HELP: &str = "Provider:
-  --provider P          deepseek (default) | chatgpt             env MH_PROVIDER
-ChatGPT provider (your own ChatGPT plan via Sign in with ChatGPT):
-  --account ID          saved account (issued client id)         env MH_CHATGPT_ACCOUNT
+  --provider P          deepseek (default) | chatgpt | codex     env MH_PROVIDER
+ChatGPT / Codex subscription provider (OAuth via mh-auth):
+  --account ID          saved account (id, email, or account_id) env MH_CHATGPT_ACCOUNT / MH_CODEX_ACCOUNT
   --model M             default: first model of the account's list
   --llm-proxy and --dump-requests apply; --base-url/--api-key/--protocol do not";
 
 /// Environment variables for [`Sel::take`] (read before the command line, like the others).
-pub const ENV: [(&str, &str); 2] = [("MH_PROVIDER", "provider"), ("MH_CHATGPT_ACCOUNT", "account")];
+pub const ENV: [(&str, &str); 3] = [
+    ("MH_PROVIDER", "provider"),
+    ("MH_CHATGPT_ACCOUNT", "account"),
+    ("MH_CODEX_ACCOUNT", "account"),
+];
 
 #[derive(Default)]
 pub struct Sel {
@@ -28,8 +33,8 @@ impl Sel {
             "provider" => {
                 self.chatgpt = match v {
                     "deepseek" => false,
-                    "chatgpt" => true,
-                    _ => return Err(format!("unknown provider {} (deepseek | chatgpt)", v)),
+                    "chatgpt" | "codex" => true,
+                    _ => return Err(format!("unknown provider {} (deepseek | chatgpt | codex)", v)),
                 }
             }
             "account" => self.account = Some(v.to_string()).filter(|s| !s.is_empty()),
@@ -49,15 +54,30 @@ pub fn subcommand(args: &[String]) -> Option<i32> {
     Some(mh_siwc::cli::run(args, proxy))
 }
 
-/// The ChatGPT provider when selected (`model` empty: the account's first listed model).
-pub fn build(sel: &Sel, model: &str, llm_proxy: Option<String>, user_agent: Option<String>, dump: Option<String>) -> Option<Result<Arc<dyn Provider>, String>> {
+/// The ChatGPT / Codex provider when selected (`model` empty: the account's first listed model).
+pub fn build(
+    sel: &Sel,
+    model: &str,
+    llm_proxy: Option<String>,
+    user_agent: Option<String>,
+    dump: Option<String>,
+) -> Option<Result<Arc<dyn Provider>, String>> {
     if !sel.chatgpt {
         return None;
     }
     Some((|| {
         let siwc = mh_siwc::cli::open_with(llm_proxy, user_agent)?;
-        let model = if model.is_empty() { mh_siwc::provider::default_model(&siwc, sel.account.as_deref())? } else { model.to_string() };
-        let p: Arc<dyn Provider> = Arc::new(mh_siwc::provider::ChatGpt { siwc, model, account: sel.account.clone(), dump });
+        let model = if model.is_empty() {
+            mh_siwc::provider::default_model(&siwc, sel.account.as_deref())?
+        } else {
+            model.to_string()
+        };
+        let p: Arc<dyn Provider> = Arc::new(mh_siwc::provider::ChatGpt {
+            siwc,
+            model,
+            account: sel.account.clone(),
+            dump,
+        });
         Ok(p)
     })())
 }

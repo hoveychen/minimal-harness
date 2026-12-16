@@ -1,14 +1,23 @@
-//! Model catalog and Responses API streaming per
-//! <https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference>.
+//! Codex subscription model catalog and Responses API streaming
+//! (`https://chatgpt.com/backend-api/codex`).
 
 use crate::error::{Error, Result};
 use crate::json::Json;
-use crate::transport::{send, send_json, Request, Transport};
+use mh_auth::transport::{Request, Transport};
 use std::io::Read;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-pub const MODELS_URL: &str = "https://api.openai.com/v1/models";
-pub const RESPONSES_URL: &str = "https://api.openai.com/v1/responses";
+pub const DEFAULT_BASE_URL: &str = "https://chatgpt.com/backend-api/codex";
+pub const MODELS_URL: &str = "https://chatgpt.com/backend-api/codex/models";
+pub const RESPONSES_URL: &str = "https://chatgpt.com/backend-api/codex/responses";
+
+pub fn models_url(base_url: &str) -> String {
+    format!("{}/models", base_url.trim_end_matches('/'))
+}
+
+pub fn responses_url(base_url: &str) -> String {
+    format!("{}/responses", base_url.trim_end_matches('/'))
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Model {
@@ -16,37 +25,69 @@ pub struct Model {
     pub display_name: String,
 }
 
-/// `models[]` entries with `visibility == "list"`, server order preserved.
+/// Parse model catalog from either `models[]` (Codex backend) or `data[]` (OpenAI-style).
+/// If an entry carries `visibility`, only `"list"` entries are kept; server order is preserved.
 pub fn parse_models(j: &Json) -> Result<Vec<Model>> {
-    let arr = j.get("models").and_then(|m| m.as_arr()).ok_or_else(|| Error::new("invalid_model_catalog", "missing models array"))?;
+    let arr = j
+        .get("models")
+        .or_else(|| j.get("data"))
+        .and_then(|m| m.as_arr())
+        .ok_or_else(|| Error::new("invalid_model_catalog", "missing models or data array"))?;
     let ok = |s: &&str| !s.is_empty() && s.len() <= 200;
     Ok(arr
         .iter()
-        .filter(|m| m.str("visibility") == Some("list"))
+        .filter(|m| match m.str("visibility") {
+            Some(v) => v == "list",
+            None => true,
+        })
         .filter_map(|m| {
-            Some(Model { slug: m.str("slug").filter(ok)?.to_string(), display_name: m.str("display_name").filter(ok)?.to_string() })
+            let slug = m.str("slug").or_else(|| m.str("id")).filter(ok)?;
+            let display_name = m
+                .str("display_name")
+                .or_else(|| m.str("name"))
+                .filter(ok)
+                .unwrap_or(slug);
+            Some(Model { slug: slug.to_string(), display_name: display_name.to_string() })
         })
         .collect())
 }
 
-pub fn list_models(t: &dyn Transport, access_token: &str) -> Result<Vec<Model>> {
-    let (status, j, raw) = send_json(
-        t,
-        Request {
+fn auth_headers(access_token: &str, account_id: Option<&str>, accept: &str, json_body: bool) -> Vec<(String, String)> {
+    let mut headers = Vec::with_capacity(4);
+    headers.push(("Authorization".into(), format!("Bearer {}", access_token)));
+    if let Some(aid) = account_id.filter(|s| !s.is_empty()) {
+        headers.push(("ChatGPT-Account-Id".into(), aid.to_string()));
+    }
+    if json_body {
+        headers.push(("Content-Type".into(), "application/json".into()));
+    }
+    headers.push(("Accept".into(), accept.into()));
+    headers
+}
+
+pub fn list_models(
+    t: &dyn Transport,
+    base_url: &str,
+    access_token: &str,
+    account_id: Option<&str>,
+) -> Result<Vec<Model>> {
+    let resp = t
+        .send(Request {
             method: "GET",
-            url: MODELS_URL.into(),
-            headers: vec![("authorization", format!("Bearer {}", access_token)), ("accept", "application/json".into())],
+            url: models_url(base_url),
+            headers: auth_headers(access_token, account_id, "application/json", false),
             body: vec![],
-        },
-    )?;
+        })
+        .map_err(Error::net)?;
+    let (status, raw) = resp.read_text(4 << 20)?;
+    let j = Json::parse(&raw).unwrap_or(Json::Null);
     if status != 200 {
         return Err(api_error(status, &j, &raw));
     }
     parse_models(&j)
 }
 
-/// Error from a non-2xx API response: structured `{"error":{code,message,param}}` or the
-/// admission-layer `{"detail": "..."}` (errors-and-recovery § Before a stream opens).
+/// Error from a non-2xx API response: structured `{"error":{code,message,param}}` or `{"detail": "..."}`.
 pub fn api_error(status: u16, j: &Json, raw: &str) -> Error {
     let e = j.get("error");
     let code = e
@@ -58,7 +99,13 @@ pub fn api_error(status: u16, j: &Json, raw: &str) -> Error {
         .or_else(|| j.str("detail"))
         .map(String::from)
         .unwrap_or_else(|| raw.chars().take(300).collect());
-    Error { code, message: msg, status: Some(status), param: e.and_then(|e| e.str("param")).map(String::from) }
+    Error {
+        code,
+        message: msg,
+        status: Some(status),
+        param: e.and_then(|e| e.str("param")).map(String::from),
+        permanent: false,
+    }
 }
 
 fn stream_error(obj: Option<&Json>, fallback: &str) -> Error {
@@ -69,20 +116,14 @@ fn stream_error(obj: Option<&Json>, fallback: &str) -> Error {
     e
 }
 
-/// Build a request body: caller fields, then the flow's mandatory `store:false, stream:true`.
-/// Fields the preview rejects (see preview-limitations) are dropped rather than sent.
+/// Build a Responses request body with caller fields and mandatory `store:false, stream:true`.
 pub fn request_body(model: &str, input: Json, instructions: Option<&str>, extra: Vec<(String, Json)>) -> Json {
-    const UNSUPPORTED: &[&str] = &[
-        "background", "conversation", "max_output_tokens", "max_tool_calls", "metadata", "moderation", "multi_agent",
-        "prompt", "prompt_cache_retention", "safety_identifier", "temperature", "top_logprobs", "top_p", "truncation",
-        "user", "previous_response_id", "store", "stream", "model", "input", "instructions",
-    ];
     let mut b = Json::obj().with("model", model).with("input", input);
     if let Some(i) = instructions {
         b.set("instructions", i);
     }
     for (k, v) in extra {
-        if !UNSUPPORTED.contains(&k.as_str()) {
+        if !matches!(k.as_str(), "model" | "input" | "instructions" | "store" | "stream") {
             b.set(&k, v);
         }
     }
@@ -213,21 +254,24 @@ pub fn consume_stream(body: &mut dyn Read, abort: Option<&AtomicBool>, on_event:
     }
 }
 
-/// POST /v1/responses with `stream:true` and consume the stream.
-pub fn stream_response(t: &dyn Transport, access_token: &str, body: &Json, abort: Option<&AtomicBool>, on_event: &mut dyn FnMut(&Json)) -> Result<Json> {
-    let resp = send(
-        t,
-        Request {
+/// POST `{base_url}/responses` with `stream:true` and consume the SSE stream.
+pub fn stream_response(
+    t: &dyn Transport,
+    base_url: &str,
+    access_token: &str,
+    account_id: Option<&str>,
+    body: &Json,
+    abort: Option<&AtomicBool>,
+    on_event: &mut dyn FnMut(&Json),
+) -> Result<Json> {
+    let resp = t
+        .send(Request {
             method: "POST",
-            url: RESPONSES_URL.into(),
-            headers: vec![
-                ("authorization", format!("Bearer {}", access_token)),
-                ("content-type", "application/json".into()),
-                ("accept", "text/event-stream".into()),
-            ],
+            url: responses_url(base_url),
+            headers: auth_headers(access_token, account_id, "text/event-stream", true),
             body: body.to_string().into_bytes(),
-        },
-    )?;
+        })
+        .map_err(Error::net)?;
     if resp.status != 200 {
         let (st, text) = resp.read_text(1 << 20)?;
         let j = Json::parse(&text).unwrap_or(Json::Null);

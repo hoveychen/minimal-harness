@@ -30,10 +30,10 @@ minimal-harness-codex version
 Prints one JSON event per line on stdout (session.started, turn.started, item.*, usage, ..., turn.completed|turn.failed).
 
 Provider:
-  --provider P          openai (API key, default) | chatgpt (your ChatGPT plan)   env MH_PROVIDER
-  --base-url URL        default https://api.openai.com/v1 (openai)               env OPENAI_BASE_URL
+  --provider P          openai (API key, default) | chatgpt | codex (Codex subscription)  env MH_PROVIDER
+  --base-url URL        default https://api.openai.com/v1 (openai) or https://chatgpt.com/backend-api/codex (chatgpt/codex)  env OPENAI_BASE_URL / MH_CODEX_BASE_URL
   --api-key KEY                                                                  env OPENAI_API_KEY
-  --account ID          saved ChatGPT account (chatgpt)                          env MH_CHATGPT_ACCOUNT
+  --account ID          saved Codex account (id/email/account_id)                env MH_CHATGPT_ACCOUNT / MH_CODEX_ACCOUNT
   --model M             default gpt-6.3-astra                                    env MH_MODEL
   --llm-proxy URL       forward proxy for model traffic                          env MH_LLM_PROXY
   --user-agent UA       override HTTP User-Agent header                          env MH_USER_AGENT
@@ -47,7 +47,8 @@ Harness:
 
 struct Opts {
     chatgpt: bool,
-    base_url: String,
+    base_url: Option<String>,
+    openai_base_url: Option<String>,
     api_key: String,
     account: Option<String>,
     llm_proxy: Option<String>,
@@ -62,7 +63,8 @@ struct Opts {
 fn parse(args: &[String]) -> Result<(Opts, String), String> {
     let mut o = Opts {
         chatgpt: false,
-        base_url: "https://api.openai.com/v1".into(),
+        base_url: None,
+        openai_base_url: None,
         api_key: String::new(),
         account: None,
         llm_proxy: None,
@@ -76,9 +78,10 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
     let mut kv: Vec<(String, String)> = Vec::new();
     for (env, key) in [
         ("MH_PROVIDER", "provider"),
-        ("OPENAI_BASE_URL", "base_url"),
+        ("OPENAI_BASE_URL", "openai_base_url"),
         ("OPENAI_API_KEY", "api_key"),
         ("MH_CHATGPT_ACCOUNT", "account"),
+        ("MH_CODEX_ACCOUNT", "account"),
         ("MH_MODEL", "model"),
         ("MH_LLM_PROXY", "llm_proxy"),
         ("MH_USER_AGENT", "user_agent"),
@@ -125,11 +128,12 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
             "provider" => {
                 o.chatgpt = match v.as_str() {
                     "openai" | "api-key" => false,
-                    "chatgpt" => true,
-                    _ => return Err(format!("unknown provider {} (openai | chatgpt)", v)),
+                    "chatgpt" | "codex" => true,
+                    _ => return Err(format!("unknown provider {} (openai | chatgpt | codex)", v)),
                 }
             }
-            "base_url" => o.base_url = v,
+            "base_url" => o.base_url = opt(v),
+            "openai_base_url" => o.openai_base_url = opt(v),
             "api_key" => o.api_key = v,
             "account" => o.account = opt(v),
             "model" => c.model = v,
@@ -155,13 +159,21 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
 
 fn backend(o: &Opts) -> Result<Arc<dyn Backend>, String> {
     if o.chatgpt {
-        let siwc = mh_siwc::cli::open_with(o.llm_proxy.clone(), o.user_agent.clone())?;
+        let siwc = match &o.base_url {
+            Some(url) => mh_siwc::cli::open_with_base_url(o.llm_proxy.clone(), o.user_agent.clone(), Some(url.clone()))?,
+            None => mh_siwc::cli::open_with(o.llm_proxy.clone(), o.user_agent.clone())?,
+        };
         return Ok(Arc::new(ChatGpt { siwc, account: o.account.clone(), dump: o.dump.clone() }));
     }
     if o.api_key.is_empty() {
-        return Err("missing OpenAI API key: set OPENAI_API_KEY or --api-key (or --provider chatgpt)".into());
+        return Err("missing OpenAI API key: set OPENAI_API_KEY or --api-key (or --provider chatgpt|codex)".into());
     }
-    Ok(Arc::new(ApiKey { base_url: o.base_url.clone(), api_key: o.api_key.clone(), proxy: o.llm_proxy.clone(), dump: o.dump.clone(), user_agent: o.user_agent.clone() }))
+    let base_url = o
+        .base_url
+        .clone()
+        .or_else(|| o.openai_base_url.clone())
+        .unwrap_or_else(|| "https://api.openai.com/v1".into());
+    Ok(Arc::new(ApiKey { base_url, api_key: o.api_key.clone(), proxy: o.llm_proxy.clone(), dump: o.dump.clone(), user_agent: o.user_agent.clone() }))
 }
 
 fn main() {
