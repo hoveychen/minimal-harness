@@ -35,6 +35,7 @@ Provider (public Gemini API):
   --model-flash-lite M, --model-flash M, --model-pro M
                         models behind invoke_subagent's Model aliases (unset: inherit)
   --llm-proxy URL       forward proxy for model traffic                    env MH_LLM_PROXY
+  --user-agent UA       override HTTP User-Agent header                    env MH_USER_AGENT
   --dump-requests FILE  append every request body (JSONL)                  env MH_DUMP_REQUESTS
 Harness:
   --workdir DIR         default the current directory                      env MH_WORKDIR
@@ -52,6 +53,7 @@ pub struct Opts {
     model: String,
     aliases: Vec<(String, String)>,
     llm_proxy: Option<String>,
+    user_agent: Option<String>,
     dump: Option<String>,
     workdir: PathBuf,
     effort: String,
@@ -75,6 +77,7 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
         model: "gemini-4-neon".into(),
         aliases: Vec::new(),
         llm_proxy: None,
+        user_agent: None,
         dump: None,
         workdir: PathBuf::from("."),
         effort: "medium".into(),
@@ -94,6 +97,7 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
         ("MH_API_KEY", "api_key"),
         ("MH_MODEL", "model"),
         ("MH_LLM_PROXY", "llm_proxy"),
+        ("MH_USER_AGENT", "user_agent"),
         ("MH_DUMP_REQUESTS", "dump_requests"),
         ("MH_WORKDIR", "workdir"),
         ("MH_EFFORT", "effort"),
@@ -138,6 +142,7 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
             "model" => o.model = v,
             "model_flash_lite" | "model_flash" | "model_pro" => o.aliases.push((k["model_".len()..].to_string(), v)),
             "llm_proxy" => o.llm_proxy = opt(v),
+            "user_agent" => o.user_agent = opt(v),
             "dump_requests" => o.dump = opt(v),
             "workdir" => o.workdir = PathBuf::from(v),
             "effort" => o.effort = v,
@@ -169,7 +174,7 @@ fn client(o: &Opts, model: &str) -> Result<Client, String> {
         return Err("set GEMINI_API_KEY (or --api-key) to an AI Studio API key".into());
     }
     let mut c = Client::new(&o.base_url, Auth::ApiKey(o.api_key.clone()), model);
-    c.user_agent = format!("minimal-harness-agy/{} ({}; {})", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH);
+    c.user_agent = o.user_agent.clone().unwrap_or_else(|| format!("minimal-harness-agy/{} ({}; {})", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH));
     c.transport = Box::new(HttpTransport { proxy: o.llm_proxy.clone(), timeout: Duration::from_secs(300) });
     c.dump = o.dump.clone();
     let wc = wire::WireCfg { fr_model: o.fr_model };

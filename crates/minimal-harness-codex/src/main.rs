@@ -36,6 +36,7 @@ Provider:
   --account ID          saved ChatGPT account (chatgpt)                          env MH_CHATGPT_ACCOUNT
   --model M             default gpt-6.3-astra                                    env MH_MODEL
   --llm-proxy URL       forward proxy for model traffic                          env MH_LLM_PROXY
+  --user-agent UA       override HTTP User-Agent header                          env MH_USER_AGENT
   --dump-requests FILE  append every request body (JSONL)                        env MH_DUMP_REQUESTS
 Harness:
   --workdir DIR         default the current directory                            env MH_WORKDIR
@@ -50,6 +51,7 @@ struct Opts {
     api_key: String,
     account: Option<String>,
     llm_proxy: Option<String>,
+    user_agent: Option<String>,
     dump: Option<String>,
     mcp_config: String,
     #[cfg(feature = "cua")]
@@ -64,6 +66,7 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
         api_key: String::new(),
         account: None,
         llm_proxy: None,
+        user_agent: None,
         dump: None,
         mcp_config: "off".into(),
         #[cfg(feature = "cua")]
@@ -78,6 +81,7 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
         ("MH_CHATGPT_ACCOUNT", "account"),
         ("MH_MODEL", "model"),
         ("MH_LLM_PROXY", "llm_proxy"),
+        ("MH_USER_AGENT", "user_agent"),
         ("MH_DUMP_REQUESTS", "dump_requests"),
         ("MH_WORKDIR", "workdir"),
         ("MH_EFFORT", "effort"),
@@ -130,6 +134,7 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
             "account" => o.account = opt(v),
             "model" => c.model = v,
             "llm_proxy" => o.llm_proxy = opt(v),
+            "user_agent" => o.user_agent = opt(v),
             "dump_requests" => o.dump = opt(v),
             "workdir" => c.workdir = PathBuf::from(v),
             "effort" => {
@@ -150,13 +155,13 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
 
 fn backend(o: &Opts) -> Result<Arc<dyn Backend>, String> {
     if o.chatgpt {
-        let siwc = mh_siwc::cli::open(o.llm_proxy.clone())?;
+        let siwc = mh_siwc::cli::open_with(o.llm_proxy.clone(), o.user_agent.clone())?;
         return Ok(Arc::new(ChatGpt { siwc, account: o.account.clone(), dump: o.dump.clone() }));
     }
     if o.api_key.is_empty() {
         return Err("missing OpenAI API key: set OPENAI_API_KEY or --api-key (or --provider chatgpt)".into());
     }
-    Ok(Arc::new(ApiKey { base_url: o.base_url.clone(), api_key: o.api_key.clone(), proxy: o.llm_proxy.clone(), dump: o.dump.clone() }))
+    Ok(Arc::new(ApiKey { base_url: o.base_url.clone(), api_key: o.api_key.clone(), proxy: o.llm_proxy.clone(), dump: o.dump.clone(), user_agent: o.user_agent.clone() }))
 }
 
 fn main() {

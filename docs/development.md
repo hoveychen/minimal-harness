@@ -9,9 +9,8 @@ For using the programs, see the [README](../README.md). This page is for working
   (and prompt-cache behaviour) the upstream model was tuned for. Each harness crate has an
   `UPSTREAM.md` (or `ref/` captures) saying what is reproduced, from which upstream version, and what
   differs on purpose.
-- **Providers** are independent of harnesses: an endpoint, a wire protocol and an officially supported
-  way to authenticate (API keys, or an official sign-in where its terms allow third-party tools).
-  Requests carry our own User-Agent; no provider borrows another client's identity.
+- **Providers** are independent of harnesses: an endpoint, a wire protocol and an authentication
+  method (API keys or OAuth sign-in). Requests carry minimal-harness's own User-Agent.
 - **Headless** modes are implemented once (`mh-headless`) over the harness-agnostic
   `mh_core::session::Session` trait: `exec` (JSONL events), `stdio` (JSON-RPC 2.0) and `mcp` (MCP
   server). Protocols: [stdio-protocol.md](stdio-protocol.md).
@@ -28,7 +27,7 @@ For using the programs, see the [README](../README.md). This page is for working
 | `mh-headless` | the `stdio` (JSON-RPC 2.0) and `mcp` (MCP server) modes, shared by the binaries |
 | `mh-provider` | DeepSeek official API (Anthropic-compatible Messages; `chat` feature for the OpenAI-compatible route) |
 | `mh-provider-gemini` | Gemini API provider (`streamGenerateContent`, AI Studio API key) |
-| `mh-siwc` | ChatGPT plan provider via OpenAI's Sign in with ChatGPT (login, refresh, Responses streaming); terms in its [README](../crates/mh-siwc/README.md) |
+| `mh-siwc` | ChatGPT plan provider via OpenAI's Sign in with ChatGPT (login, refresh, Responses streaming); see its [README](../crates/mh-siwc/README.md) |
 | `mh-tools` | tool implementations shared by harnesses (files, search, shell, jobs, web, images) |
 | `mh-mcp` | MCP client (stdio, Streamable HTTP) |
 | `mh-cua` | computer use: Cua Driver (`cua-driver mcp`) as the host MCP server `cua-driver-mcp` (`cua` feature of the binaries, off by default); see [cua.md](cua.md) |

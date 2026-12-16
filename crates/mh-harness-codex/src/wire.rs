@@ -73,6 +73,7 @@ pub struct ApiKey {
     pub api_key: String,
     pub proxy: Option<String>,
     pub dump: Option<String>,
+    pub user_agent: Option<String>,
 }
 
 impl Backend for ApiKey {
@@ -91,7 +92,7 @@ impl Backend for ApiKey {
                 ("authorization", format!("Bearer {}", self.api_key)),
                 ("content-type", "application/json".into()),
                 ("accept", "text/event-stream".into()),
-                ("user-agent", user_agent()),
+                ("user-agent", self.user_agent.clone().unwrap_or_else(user_agent)),
             ],
             body: data.as_bytes(),
             proxy: self.proxy.as_deref(),

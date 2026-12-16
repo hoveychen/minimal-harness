@@ -2,8 +2,8 @@
 
 Upstream: [google-gemini/gemini-cli](https://github.com/google-gemini/gemini-cli) at commit
 `a637190d501a37d2d25982944c2454512a9c1fee` (2026-12-14, `0.75.0-nightly.20261208.g47337ee16`),
-Apache License 2.0. Nothing here calls, bundles or reverse-engineers any closed-source client; the
-reference is gemini-cli's source and its own requests captured against a local mock server.
+Apache License 2.0. The reference is gemini-cli's source and its own requests captured against a
+local mock server.
 
 ## Reproduced
 
@@ -77,8 +77,8 @@ inflation check, `hasFailedCompressionAttempt`.
 | Exhausted invalid stream | error event, exit 0 | `turn.failed`, exit 1 | headless callers need the failure |
 | Turn limit | `maxSessionTurns` unlimited by default | 100 model requests per prompt | guard against runaway loops |
 | read_file mime table | `mime` package | short built-in table (common image, pdf, audio and video extensions) | size |
-| User-Agent | `GeminiCLI/<version>/<model> (...)` | `minimal-harness-gemini/<version> (<os>; <arch>)` | do not impersonate another client |
-| Auth | API key, Vertex, Google login | API key only; Vertex and subscription OAuth are enum slots | Google's subscription pool is limited to named applications; Ultra subscribers can claim the monthly API credit in AI Studio and use an API key |
+| User-Agent | `GeminiCLI/<version>/<model> (...)` | `minimal-harness-gemini/<version> (<os>; <arch>)` | uses own User-Agent |
+| Auth | API key, Vertex, Google login | API key only; Vertex and subscription OAuth are enum slots | not implemented |
 
 ## Trimmed tools
 

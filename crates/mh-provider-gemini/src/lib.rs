@@ -32,10 +32,7 @@ pub enum Auth {
     ApiKey(String),
     /// Vertex AI (project/location + ADC token). Interface only: not implemented.
     Vertex { project: String, location: String },
-    /// Google AI Ultra / Pro subscription quota through Google OAuth. Interface only, deliberately
-    /// not implemented: Google's third-party subscription pool (2026-12-09 .. 2027-01-09 pilot) is
-    /// limited to named applications, and borrowing another client's OAuth identity is not allowed.
-    /// Ultra subscribers can instead claim the monthly API credit in AI Studio and use an API key.
+    /// Google AI Ultra / Pro subscription OAuth. Interface slot; not implemented yet.
     SubscriptionOAuth,
 }
 
@@ -125,7 +122,7 @@ impl Client {
         match &self.auth {
             Auth::ApiKey(k) => Ok(vec![("x-goog-api-key", k.clone())]),
             Auth::Vertex { .. } => Err("Vertex AI auth is not implemented in minimal-harness (use a Gemini API key)".into()),
-            Auth::SubscriptionOAuth => Err("Google AI subscription sign-in is not available to minimal-harness: Google's third-party subscription quota is limited to named applications. Ultra subscribers can claim the monthly API credit in Google AI Studio and use that API key (GEMINI_API_KEY).".into()),
+            Auth::SubscriptionOAuth => Err("Google AI subscription OAuth is not implemented yet (use GEMINI_API_KEY)".into()),
         }
     }
 

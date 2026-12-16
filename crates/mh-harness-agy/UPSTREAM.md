@@ -34,9 +34,9 @@ into:
   | `ask` | out8 | ask_question in `-p` (answered empty) |
   | `compact2` | out7 | edit + daemon task, `/compact`, one more turn (the `<CONTEXT_SUMMARY>` history) |
 
-The texts are embedded verbatim in the binary (the owner accepted the copyright question).
-Requests go to the public Gemini API with an API key (`mh-provider-gemini`); no Cloud Code
-endpoint, no agy OAuth, and the user agent is `minimal-harness-agy/<version>`.
+The texts are embedded verbatim in the binary. Requests go to the public Gemini API with an API key
+(`mh-provider-gemini`, user agent `minimal-harness-agy/<version>`); Cloud Code endpoint and agy
+OAuth are not implemented.
 
 ## Reproduced (checked by `scripts/compare-agy.sh`)
 

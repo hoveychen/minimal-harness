@@ -50,12 +50,12 @@ pub fn subcommand(args: &[String]) -> Option<i32> {
 }
 
 /// The ChatGPT provider when selected (`model` empty: the account's first listed model).
-pub fn build(sel: &Sel, model: &str, llm_proxy: Option<String>, dump: Option<String>) -> Option<Result<Arc<dyn Provider>, String>> {
+pub fn build(sel: &Sel, model: &str, llm_proxy: Option<String>, user_agent: Option<String>, dump: Option<String>) -> Option<Result<Arc<dyn Provider>, String>> {
     if !sel.chatgpt {
         return None;
     }
     Some((|| {
-        let siwc = mh_siwc::cli::open(llm_proxy)?;
+        let siwc = mh_siwc::cli::open_with(llm_proxy, user_agent)?;
         let model = if model.is_empty() { mh_siwc::provider::default_model(&siwc, sel.account.as_deref())? } else { model.to_string() };
         let p: Arc<dyn Provider> = Arc::new(mh_siwc::provider::ChatGpt { siwc, model, account: sel.account.clone(), dump });
         Ok(p)

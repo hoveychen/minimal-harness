@@ -82,12 +82,12 @@ compaction (drop the oldest item and retry), `write_stdin`, `view_image`, `termi
 
 ## Intentional differences
 
-- **Identity**: `user-agent: minimal-harness-codex/<ver> (<os>; <arch>)`; codex's `originator`,
-  `x-codex-*`, session/turn headers are not sent; `client_metadata` (installation id, turn metadata —
-  codex telemetry) is not sent. Only `authorization`, `content-type`, `accept`, `user-agent`.
-- **Providers**: OpenAI API key (`POST {base}/responses`) or the user's ChatGPT plan through Sign in
-  with ChatGPT (`mh-siwc`, public Responses API, fields the preview rejects dropped). No codex client
-  id, no `chatgpt.com/backend-api`. The plan route is not verified against the real server.
+- **Headers**: sends `authorization`, `content-type`, `accept`, and
+  `user-agent: minimal-harness-codex/<ver> (<os>; <arch>)`; does not send codex's `originator`,
+  `x-codex-*`, session/turn headers, or `client_metadata`.
+- **Providers**: OpenAI API key (`POST {base}/responses`) or ChatGPT plan via Sign in with ChatGPT
+  (`mh-siwc`, public Responses API with preview-rejected fields dropped); `chatgpt.com/backend-api`
+  is not implemented. The plan route is not verified against the real server.
 - **Models**: every model gets gpt-6.3-astra's instructions, tools and defaults (effort `low`,
   verbosity `low`, 272k context); codex has per-model instructions. Only the slug changes on the wire.
 - **JavaScript engine**: QuickJS instead of V8. Error texts differ where the engines differ: syntax

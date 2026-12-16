@@ -16,7 +16,7 @@ use std::time::Duration;
 
 pub const COMMANDS: &[&str] = &["login", "accounts", "models", "refresh", "logout"];
 
-pub const HELP: &str = "ChatGPT plan (Sign in with ChatGPT; terms: https://openai.com/policies/sign-in-with-chatgpt-terms/):
+pub const HELP: &str = "ChatGPT plan (Sign in with ChatGPT):
   login [--new] [--account ID] [--reconsent] [--no-browser]   sign in (opens the browser)
   accounts                                                    list saved accounts (* = active)
   models [--account ID]                                       the account's model list
@@ -26,8 +26,18 @@ pub const HELP: &str = "ChatGPT plan (Sign in with ChatGPT; terms: https://opena
 
 /// Open the profile store with mh-core's HTTP/TLS client (`proxy`: forward proxy, if any).
 pub fn open(proxy: Option<String>) -> Result<Siwc, String> {
+    let ua = std::env::var("MH_USER_AGENT").ok().filter(|v| !v.is_empty());
+    open_with(proxy, ua)
+}
+
+/// Open the profile store with optional forward proxy and custom User-Agent.
+pub fn open_with(proxy: Option<String>, user_agent: Option<String>) -> Result<Siwc, String> {
     let dir = Store::default_dir().ok_or("cannot determine the config directory (set MH_SIWC_HOME)")?;
-    Ok(Siwc::new(Box::new(CoreTransport { proxy, ..Default::default() }), Store::new(dir)))
+    let mut t = CoreTransport { proxy, ..Default::default() };
+    if let Some(ua) = user_agent {
+        t.user_agent = ua;
+    }
+    Ok(Siwc::new(Box::new(t), Store::new(dir)))
 }
 
 /// Run one subcommand (`args[0]` is its name). Returns the process exit status.
