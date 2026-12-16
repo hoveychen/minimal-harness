@@ -23,7 +23,7 @@ pub const MAX_RETRIES: u32 = 5;
 const RETRY_INITIAL_MS: u64 = 500;
 const RETRY_MAX_MS: u64 = 10_000;
 
-fn backoff_ms(retry: u32, retry_after: Option<&str>) -> u64 {
+pub(crate) fn backoff_ms(retry: u32, retry_after: Option<&str>) -> u64 {
     if let Some(s) = retry_after.and_then(|v| v.trim().parse::<f64>().ok()).filter(|s| *s >= 0.0 && *s * 1000.0 <= RETRY_MAX_MS as f64) {
         return (s * 1000.0) as u64;
     }
@@ -540,7 +540,7 @@ fn sse<R: std::io::Read>(r: R, mut f: impl FnMut(&str, &str) -> Result<bool, Str
     }
 }
 
-fn translate_messages<R: std::io::Read>(r: R, abort: &std::sync::atomic::AtomicBool, on: &mut dyn FnMut(Ev)) -> Result<Reply, String> {
+pub(crate) fn translate_messages<R: std::io::Read>(r: R, abort: &std::sync::atomic::AtomicBool, on: &mut dyn FnMut(Ev)) -> Result<Reply, String> {
     let mut blocks: Vec<(i64, Block)> = Vec::new();
     let mut usage = Usage::default();
     let mut input = 0u64;

@@ -93,6 +93,7 @@ dependencies = [
 name = "mh-provider"
 version = "0.1.0"
 dependencies = [
+ "mh-auth",
  "mh-core",
 ]
 
@@ -163,6 +164,7 @@ dependencies = [
 name = "minimal-harness-dsh"
 version = "0.1.0"
 dependencies = [
+ "mh-auth",
  "mh-core",
  "mh-cua",
  "mh-harness-dsh",

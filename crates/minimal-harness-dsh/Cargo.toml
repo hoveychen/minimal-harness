@@ -21,6 +21,7 @@ chatgpt = ["dep:mh-siwc"]
 cua = ["dep:mh-cua"]
 
 [dependencies]
+mh-auth = { path = "../mh-auth" }
 mh-core = { path = "../mh-core" }
 mh-provider = { path = "../mh-provider", default-features = false }
 mh-tools = { path = "../mh-tools" }

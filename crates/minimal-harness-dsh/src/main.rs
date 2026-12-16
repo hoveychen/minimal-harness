@@ -1,4 +1,5 @@
-//! `minimal-harness-dsh`: the dsh-like harness on DeepSeek's official API, headless.
+//! `minimal-harness-dsh`: the dsh-like harness on DeepSeek, Claude, or (with the `chatgpt`
+//! feature) ChatGPT/Codex providers, headless.
 //!
 //! `exec [flags] "prompt"` runs the prompt to completion and prints the event stream on stdout,
 //! one JSON object per line (codex `exec --json` style, see `mh_core::event`). Several prompts can
@@ -9,6 +10,7 @@
 //! (`docs/stdio-protocol.md`); `mcp [flags]`: an MCP server whose `run` / `reply` tools hand a task to
 //! the harness (`serve.rs`, crate `mh-headless`).
 
+mod claude;
 mod serve;
 
 #[cfg(feature = "chatgpt")]
@@ -25,15 +27,27 @@ use std::sync::{Arc, Mutex};
 
 pub(crate) const HARNESS: &str = "dsh";
 
+const DEEPSEEK_DEFAULT_BASE_URL: &str = "https://api.deepseek.com/anthropic";
+const DEEPSEEK_DEFAULT_MODEL: &str = "deepseek-flash";
+
+#[cfg(feature = "chatgpt")]
+const PROVIDER_CHOICES: &str = "deepseek (default) | claude | chatgpt | codex";
+#[cfg(not(feature = "chatgpt"))]
+const PROVIDER_CHOICES: &str = "deepseek (default) | claude";
+
 const HELP: &str = "minimal-harness-dsh exec [flags] \"prompt\"   (chain prompts with \" ;; \")
 minimal-harness-dsh stdio [flags]   long-lived JSON-RPC 2.0 session server on stdin/stdout
 minimal-harness-dsh mcp [flags]     MCP server (stdio): tools run, reply
+minimal-harness-dsh claude <login|accounts|refresh|logout>
 minimal-harness-dsh version
 
 Prints one JSON event per line on stdout (session.started, turn.started, item.*, usage, ..., turn.completed|turn.failed).
 
-Provider (DeepSeek official API):
-  --base-url URL        default https://api.deepseek.com/anthropic   env DEEPSEEK_BASE_URL
+Provider selection:
+  --provider P          deepseek (default) | claude                 env MH_PROVIDER
+  --account ID          saved subscription account selector         env MH_CLAUDE_ACCOUNT
+Provider (DeepSeek official API, default):
+  --base-url URL        default https://api.deepseek.com/anthropic  env DEEPSEEK_BASE_URL
   --api-key KEY                                                     env DEEPSEEK_API_KEY
   --model M             default deepseek-flash                      env MH_MODEL
   --protocol P          messages | chat                             env MH_PROTOCOL
@@ -50,43 +64,79 @@ Harness:
   --image-budget N      base64 image bytes kept per request         env MH_IMAGE_BUDGET
   --plan                start in plan mode (exec)";
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum ProviderKind {
+    DeepSeek,
+    Claude,
+    #[cfg(feature = "chatgpt")]
+    ChatGpt,
+}
+
 pub(crate) struct Opts {
     plan: bool,
+    provider: ProviderKind,
     base_url: String,
     api_key: String,
     model: String,
     protocol: Protocol,
+    account: Option<String>,
     llm_proxy: Option<String>,
     user_agent: Option<String>,
     dump: Option<String>,
-    #[cfg(feature = "chatgpt")]
-    sel: chatgpt::Sel,
     #[cfg(feature = "cua")]
     cua_driver: String,
     cfg: Config,
 }
 
+fn parse_provider(v: &str) -> Result<ProviderKind, String> {
+    match v {
+        "deepseek" => Ok(ProviderKind::DeepSeek),
+        "claude" => Ok(ProviderKind::Claude),
+        #[cfg(feature = "chatgpt")]
+        "chatgpt" | "codex" => Ok(ProviderKind::ChatGpt),
+        _ => Err(format!("unknown provider {} ({})", v, PROVIDER_CHOICES)),
+    }
+}
+
 fn parse(args: &[String]) -> Result<(Opts, String), String> {
+    parse_with_env(args, |k| std::env::var(k).ok())
+}
+
+fn parse_with_env<F>(args: &[String], mut env_var: F) -> Result<(Opts, String), String>
+where
+    F: FnMut(&str) -> Option<String>,
+{
     let mut o = Opts {
         plan: false,
-        base_url: "https://api.deepseek.com/anthropic".into(),
+        provider: ProviderKind::DeepSeek,
+        base_url: String::new(),
         api_key: String::new(),
-        // with the chatgpt feature the default depends on the provider (set after parsing)
-        model: if cfg!(feature = "chatgpt") { String::new() } else { "deepseek-flash".into() },
+        model: String::new(),
         protocol: Protocol::Messages,
+        account: None,
         llm_proxy: None,
         user_agent: None,
         dump: None,
-        #[cfg(feature = "chatgpt")]
-        sel: chatgpt::Sel::default(),
         #[cfg(feature = "cua")]
         cua_driver: mh_cua::DEFAULT.into(),
         cfg: Config::default(),
     };
+
+    // Provider-specific env fallbacks kept separate so e.g. DEEPSEEK_API_KEY / DEEPSEEK_BASE_URL
+    // do not leak into `--provider claude`, and MH_CHATGPT_ACCOUNT does not collide with Claude.
+    let deepseek_base_url = env_var("DEEPSEEK_BASE_URL").filter(|v| !v.is_empty());
+    let deepseek_api_key = env_var("DEEPSEEK_API_KEY").filter(|v| !v.is_empty());
+    let anthropic_base_url = env_var("ANTHROPIC_BASE_URL").filter(|v| !v.is_empty());
+    let anthropic_api_key = env_var("ANTHROPIC_API_KEY").filter(|v| !v.is_empty());
+    let claude_account = env_var("MH_CLAUDE_ACCOUNT").filter(|v| !v.is_empty());
+    #[cfg(feature = "chatgpt")]
+    let chatgpt_account = env_var("MH_CODEX_ACCOUNT")
+        .filter(|v| !v.is_empty())
+        .or_else(|| env_var("MH_CHATGPT_ACCOUNT").filter(|v| !v.is_empty()));
+
     let mut kv: Vec<(String, String)> = Vec::new();
     for (env, key) in [
-        ("DEEPSEEK_BASE_URL", "base_url"),
-        ("DEEPSEEK_API_KEY", "api_key"),
+        ("MH_PROVIDER", "provider"),
         ("MH_BASE_URL", "base_url"),
         ("MH_API_KEY", "api_key"),
         ("MH_MODEL", "model"),
@@ -102,20 +152,15 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
         ("MH_MCP_CONFIG", "mcp_config"),
         ("MH_IMAGE_BUDGET", "image_budget"),
     ] {
-        if let Ok(v) = std::env::var(env) {
+        if let Some(v) = env_var(env) {
             kv.push((key.into(), v));
         }
     }
     #[cfg(feature = "cua")]
-    if let Ok(v) = std::env::var("MH_CUA_DRIVER") {
+    if let Some(v) = env_var("MH_CUA_DRIVER") {
         kv.push(("cua_driver".into(), v));
     }
-    #[cfg(feature = "chatgpt")]
-    for (env, key) in chatgpt::ENV {
-        if let Ok(v) = std::env::var(env) {
-            kv.insert(0, (key.into(), v));
-        }
-    }
+
     let mut rest = Vec::new();
     let mut i = 0;
     while i < args.len() {
@@ -140,11 +185,14 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
         }
         i += 1;
     }
+
     let opt = |v: String| if v.is_empty() || v == "none" { None } else { Some(v) };
     let num = |k: &str, v: &str| v.parse::<u64>().map_err(|_| format!("bad {}: {}", k, v));
     let c = &mut o.cfg;
     for (k, v) in kv {
         match k.as_str() {
+            "provider" => o.provider = parse_provider(&v)?,
+            "account" => o.account = Some(v).filter(|s| !s.is_empty()),
             "base_url" => o.base_url = v,
             "api_key" => o.api_key = v,
             "model" => o.model = v,
@@ -168,25 +216,64 @@ fn parse(args: &[String]) -> Result<(Opts, String), String> {
             "image_budget" => c.image_budget = num(&k, &v)?,
             #[cfg(feature = "cua")]
             "cua_driver" => o.cua_driver = v,
-            #[cfg(feature = "chatgpt")]
-            _ if o.sel.take(&k, &v)? => {}
             _ => return Err(format!("unknown option --{}", k.replace('_', "-"))),
         }
     }
+
     if !mh_harness_dsh::config::EFFORTS.contains(&c.effort.as_str()) {
         return Err(format!("effort must be off|low|high|max, got {}", c.effort));
     }
-    c.workdir = mh_harness_dsh::config::canonical_dir(&c.workdir).map_err(|e| format!("workdir {}: {}", c.workdir.display(), e))?;
-    #[cfg(feature = "chatgpt")]
-    if o.model.is_empty() && !o.sel.chatgpt {
-        o.model = "deepseek-flash".into();
+    c.workdir = mh_harness_dsh::config::canonical_dir(&c.workdir)
+        .map_err(|e| format!("workdir {}: {}", c.workdir.display(), e))?;
+
+    // Apply provider-specific defaults after parsing so explicit flags always win.
+    match o.provider {
+        ProviderKind::DeepSeek => {
+            if o.base_url.is_empty() {
+                o.base_url = deepseek_base_url.unwrap_or_else(|| DEEPSEEK_DEFAULT_BASE_URL.into());
+            }
+            if o.api_key.is_empty() {
+                if let Some(k) = deepseek_api_key {
+                    o.api_key = k;
+                }
+            }
+            if o.model.is_empty() {
+                o.model = DEEPSEEK_DEFAULT_MODEL.into();
+            }
+        }
+        ProviderKind::Claude => {
+            if o.base_url.is_empty() {
+                o.base_url = anthropic_base_url.unwrap_or_else(|| mh_provider::claude::DEFAULT_BASE_URL.into());
+            }
+            if o.api_key.is_empty() {
+                if let Some(k) = anthropic_api_key {
+                    o.api_key = k;
+                }
+            }
+            if o.model.is_empty() {
+                o.model = mh_provider::claude::DEFAULT_MODEL.into();
+            }
+            if o.account.is_none() {
+                o.account = claude_account;
+            }
+        }
+        #[cfg(feature = "chatgpt")]
+        ProviderKind::ChatGpt => {
+            if o.account.is_none() {
+                o.account = chatgpt_account;
+            }
+        }
     }
+
     let prompt = rest.join(" ");
     Ok((o, prompt))
 }
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(code) = claude::subcommand(&args) {
+        std::process::exit(code);
+    }
     #[cfg(feature = "chatgpt")]
     if let Some(code) = chatgpt::subcommand(&args) {
         std::process::exit(code);
@@ -199,6 +286,7 @@ fn main() {
         }
         Some("help") | Some("--help") | Some("-h") => {
             println!("{}", HELP);
+            println!("{}", claude::HELP);
             #[cfg(feature = "chatgpt")]
             println!("{}\n{}", chatgpt::HELP, mh_siwc::cli::HELP);
             #[cfg(feature = "cua")]
@@ -271,26 +359,43 @@ impl Out {
 }
 
 #[cfg(feature = "chatgpt")]
-const MISSING_KEY: &str = "missing DeepSeek API key: set DEEPSEEK_API_KEY or --api-key (or --provider chatgpt)";
+const MISSING_KEY: &str = "missing DeepSeek API key: set DEEPSEEK_API_KEY or --api-key (or --provider claude|chatgpt)";
 #[cfg(not(feature = "chatgpt"))]
-const MISSING_KEY: &str = "missing DeepSeek API key: set DEEPSEEK_API_KEY or --api-key";
+const MISSING_KEY: &str = "missing DeepSeek API key: set DEEPSEEK_API_KEY or --api-key (or --provider claude)";
 
 /// The provider the flags select (checked before any request: a missing key is a usage error).
 pub(crate) fn provider(o: &Opts) -> Result<Arc<dyn Provider>, String> {
-    #[cfg(feature = "chatgpt")]
-    if let Some(p) = chatgpt::build(&o.sel, &o.model, o.llm_proxy.clone(), o.user_agent.clone(), o.dump.clone()) {
-        return p;
+    match o.provider {
+        ProviderKind::Claude => claude::build(
+            &o.base_url,
+            &o.api_key,
+            &o.model,
+            o.account.clone(),
+            o.llm_proxy.clone(),
+            o.user_agent.clone(),
+            o.dump.clone(),
+        ),
+        #[cfg(feature = "chatgpt")]
+        ProviderKind::ChatGpt => chatgpt::build(
+            o.account.clone(),
+            &o.model,
+            o.llm_proxy.clone(),
+            o.user_agent.clone(),
+            o.dump.clone(),
+        ),
+        ProviderKind::DeepSeek => {
+            if o.api_key.is_empty() {
+                return Err(MISSING_KEY.into());
+            }
+            let mut client = Client::new(o.protocol, &o.base_url, &o.api_key, &o.model);
+            client.proxy = o.llm_proxy.clone();
+            if let Some(ua) = &o.user_agent {
+                client.user_agent = ua.clone();
+            }
+            client.dump = o.dump.clone();
+            Ok(Arc::new(client))
+        }
     }
-    if o.api_key.is_empty() {
-        return Err(MISSING_KEY.into());
-    }
-    let mut client = Client::new(o.protocol, &o.base_url, &o.api_key, &o.model);
-    client.proxy = o.llm_proxy.clone();
-    if let Some(ua) = &o.user_agent {
-        client.user_agent = ua.clone();
-    }
-    client.dump = o.dump.clone();
-    Ok(Arc::new(client))
 }
 
 fn exec(o: Opts, llm: Arc<dyn Provider>, prompt: &str) -> bool {
@@ -375,5 +480,67 @@ fn exit_on_signal() {
         for sig in if cfg!(windows) { [2, 15, 21] } else { [1, 2, 15] } {
             signal(sig, on_exit_signal);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn s(items: &[&str]) -> Vec<String> {
+        items.iter().map(|x| (*x).to_string()).collect()
+    }
+
+    #[test]
+    fn claude_provider_uses_anthropic_defaults_and_ignores_deepseek_env() {
+        let env = |k: &str| match k {
+            "DEEPSEEK_BASE_URL" => Some("https://ds.example".into()),
+            "DEEPSEEK_API_KEY" => Some("ds-secret".into()),
+            "MH_CLAUDE_ACCOUNT" => Some("alice@example.com".into()),
+            _ => None,
+        };
+        let (opts, prompt) = parse_with_env(&s(&["--provider", "claude", "hello"]), env).unwrap();
+        assert_eq!(opts.provider, ProviderKind::Claude);
+        assert_eq!(opts.base_url, mh_provider::claude::DEFAULT_BASE_URL);
+        assert_eq!(opts.model, mh_provider::claude::DEFAULT_MODEL);
+        assert!(opts.api_key.is_empty(), "DEEPSEEK_API_KEY must not leak into claude");
+        assert_eq!(opts.account.as_deref(), Some("alice@example.com"));
+        assert_eq!(prompt, "hello");
+        // Building provider succeeds in SubscriptionOAuth mode without an API key.
+        let p = provider(&opts).unwrap();
+        assert_eq!(p.model(), mh_provider::claude::DEFAULT_MODEL);
+    }
+
+    #[test]
+    fn claude_provider_respects_anthropic_api_key_and_overrides() {
+        let env = |k: &str| match k {
+            "MH_PROVIDER" => Some("claude".into()),
+            "ANTHROPIC_API_KEY" => Some("sk-ant-api-1".into()),
+            _ => None,
+        };
+        let (opts, _) = parse_with_env(
+            &s(&["--base-url", "https://proxy.anthropic.local", "--model", "claude-opus-4-6", "--account", "acct-2", "hi"]),
+            env,
+        )
+        .unwrap();
+        assert_eq!(opts.provider, ProviderKind::Claude);
+        assert_eq!(opts.base_url, "https://proxy.anthropic.local");
+        assert_eq!(opts.model, "claude-opus-4-6");
+        assert_eq!(opts.api_key, "sk-ant-api-1");
+        assert_eq!(opts.account.as_deref(), Some("acct-2"));
+    }
+
+    #[test]
+    fn deepseek_default_unaffected_by_anthropic_env() {
+        let env = |k: &str| match k {
+            "ANTHROPIC_API_KEY" => Some("sk-ant-api-1".into()),
+            "DEEPSEEK_API_KEY" => Some("sk-ds-1".into()),
+            _ => None,
+        };
+        let (opts, _) = parse_with_env(&s(&["hi"]), env).unwrap();
+        assert_eq!(opts.provider, ProviderKind::DeepSeek);
+        assert_eq!(opts.base_url, DEEPSEEK_DEFAULT_BASE_URL);
+        assert_eq!(opts.model, DEEPSEEK_DEFAULT_MODEL);
+        assert_eq!(opts.api_key, "sk-ds-1");
     }
 }

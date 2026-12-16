@@ -11,4 +11,5 @@ default = ["chat"]
 chat = []
 
 [dependencies]
+mh-auth = { path = "../mh-auth" }
 mh-core = { path = "../mh-core" }
