@@ -18,9 +18,9 @@ yet — you build from source (below). Version 0.1.0; flags and the protocols ma
 
 | program | reproduces | model provider | authentication | modes | size (Linux x64) |
 |---|---|---|---|---|---|
-| `minimal-harness-dsh` | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh): 24 tools, subagents, plan mode, goals, skills | DeepSeek official API (default model `deepseek-flash`) — or your ChatGPT plan | `DEEPSEEK_API_KEY` — or `login` (Sign in with ChatGPT) | `exec` `stdio` `mcp` | 815,352 B |
-| `minimal-harness-codex` | [OpenAI Codex CLI](https://github.com/openai/codex) rust-v0.177.4 in code mode (the model writes JavaScript that calls the tools) | OpenAI Responses API (default model `gpt-6.3-astra`) — or your ChatGPT plan | `OPENAI_API_KEY` — or `login` (Sign in with ChatGPT) | `exec` `stdio` `mcp` | 1,320,456 B ¹ |
-| `minimal-harness-agy` | Google Antigravity CLI 1.5.12: 10 tools (+3 when MCP servers are configured), subagents, `ask_question` | public Gemini API (default model `gemini-4-neon`) | `GEMINI_API_KEY` (Google AI Studio) | `exec` `stdio` `mcp` | 519,400 B |
+| `minimal-harness-dsh` | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh): 24 tools, subagents, plan mode, goals, skills | DeepSeek official API (default `deepseek-flash`), Claude (`--provider claude`), or Codex subscription (`--features chatgpt`) | `DEEPSEEK_API_KEY`, `claude login` / `ANTHROPIC_API_KEY`, or `login` (Codex) | `exec` `stdio` `mcp` | 815,352 B |
+| `minimal-harness-codex` | [OpenAI Codex CLI](https://github.com/openai/codex) rust-v0.177.4 in code mode (the model writes JavaScript that calls the tools) | OpenAI Responses API (default `gpt-6.3-astra`) — or Codex subscription (`--provider codex\|chatgpt`) | `OPENAI_API_KEY` — or `login` (Codex OAuth) | `exec` `stdio` `mcp` | 1,320,456 B ¹ |
+| `minimal-harness-agy` | Google Antigravity CLI 1.5.12: 10 tools (+3 when MCP servers are configured), subagents, `ask_question` | AGY Cloud Code subscription or public Gemini API (default `gemini-4-neon`) | `login` (AGY OAuth) or `GEMINI_API_KEY` | `exec` `stdio` `mcp` | 519,400 B |
 | `minimal-harness-gemini` | [Gemini CLI](https://github.com/google-gemini/gemini-cli) (0.75 nightly): 7 tools, `GEMINI.md`, chat compression | public Gemini API (default model `gemini-4-neon`) | `GEMINI_API_KEY` (Google AI Studio) | `exec` only | 542,360 B |
 
 ¹ Over the 1 MB budget by design: code mode embeds QuickJS. Sizes are the budgeted release build
@@ -31,10 +31,10 @@ models, `codex` for OpenAI models (API key or ChatGPT plan), `agy` or `gemini` f
 To use one as another agent's subagent or inside an app, you need `dsh`, `codex` or `agy`
 (`minimal-harness-gemini` has no `stdio` / `mcp` mode yet).
 
-Requests carry minimal-harness's own User-Agent (`minimal-harness/0.1.0`,
-`minimal-harness-codex/0.1.0 (…)`, …). The `agy` harness targets the public Gemini API with an API
-key (not Cloud Code); ChatGPT plan sign-in uses OpenAI's Sign in with ChatGPT dynamic client
-registration.
+Requests carry minimal-harness's default User-Agent (or the `antigravity/cli/…` User-Agent when
+`minimal-harness-agy` uses AGY subscription OAuth) and can be overridden with `--user-agent` /
+`MH_USER_AGENT`. Claude, Codex, and AGY subscription OAuth credentials are stored locally via
+`mh-auth` (`~/.config/minimal-harness/<provider>/`, mode `0600`, lock-serialized refresh).
 
 ## Install
 
@@ -84,13 +84,36 @@ From a checkout: `cargo build --release -p minimal-harness-dsh` → `target/rele
 | program | how | variables / flags |
 |---|---|---|
 | `dsh` | DeepSeek API key | `DEEPSEEK_API_KEY` (or `--api-key`); `DEEPSEEK_BASE_URL` / `--base-url` (default `https://api.deepseek.com/anthropic`) |
-| `dsh`, `codex` | your ChatGPT plan | `minimal-harness-dsh login` (or `minimal-harness-codex login`) opens the browser for OpenAI's Sign in with ChatGPT, then run with `--provider chatgpt`. `accounts`, `models`, `refresh`, `logout` manage the saved sign-ins (`~/.config/minimal-harness/chatgpt`). Details: [crates/mh-siwc/README.md](crates/mh-siwc/README.md). |
+| `dsh` | Claude subscription / Anthropic API key | `minimal-harness-dsh claude login` (paste `code#state` from browser), then run with `--provider claude` (default model `claude-sonnet-4-6`). Manage accounts with `claude accounts\|refresh\|logout` (`~/.config/minimal-harness/claude`, `--account` / `MH_CLAUDE_ACCOUNT`). Or set `ANTHROPIC_API_KEY` / `--api-key` for API key mode. |
+| `codex`, `dsh` (`--features chatgpt`) | Codex subscription (ChatGPT plan) | `minimal-harness-codex login` (localhost `1455` callback or `--manual` paste), then run with `--provider codex` (or `--provider chatgpt`, endpoint `https://chatgpt.com/backend-api/codex/responses`). Manage with `accounts`, `models`, `refresh`, `logout` (`~/.config/minimal-harness/codex`, `--account` / `MH_CODEX_ACCOUNT` / `MH_CHATGPT_ACCOUNT`). Details: [crates/mh-siwc/README.md](crates/mh-siwc/README.md). |
 | `codex` | OpenAI API key | `OPENAI_API_KEY` (or `--api-key`); `OPENAI_BASE_URL` / `--base-url` (default `https://api.openai.com/v1`) |
-| `agy`, `gemini` | Google AI Studio API key | `GEMINI_API_KEY` (or `--api-key`); `GOOGLE_GEMINI_BASE_URL` / `--base-url`. Vertex AI and subscription sign-in are not implemented. Google AI Ultra subscribers can claim the monthly Gemini API credit in AI Studio and use it through an API key. |
+| `agy` | AGY subscription OAuth | `minimal-harness-agy login` (paste callback code), then run with `--auth subscription` or default `--auth auto` (uses `GEMINI_API_KEY` if set, otherwise active AGY account; endpoint `https://daily-cloudcode-pa.googleapis.com`). Manage with `accounts`, `refresh`, `logout`, `models` (`~/.config/minimal-harness/agy`, `--account` / `MH_AGY_ACCOUNT`). |
+| `agy`, `gemini` | Google AI Studio API key | `GEMINI_API_KEY` (or `--api-key`); `GOOGLE_GEMINI_BASE_URL` / `--base-url` (default `https://generativelanguage.googleapis.com`). |
+
+Subscription login quickstart:
+
+```sh
+# Claude subscription (via dsh)
+minimal-harness-dsh claude login
+minimal-harness-dsh exec --provider claude "Summarize this repository"
+
+# Codex subscription
+minimal-harness-codex login
+minimal-harness-codex exec --provider codex "Fix the failing test"
+
+# AGY subscription
+minimal-harness-agy login
+minimal-harness-agy exec --auth subscription "Fix the failing test"
+```
+
+All subscription stores live under `~/.config/minimal-harness/<provider>/` (`0600` files, lock-serialized
+refresh; override base dir with `MH_AUTH_HOME` or per-provider `MH_AUTH_CLAUDE_HOME` /
+`MH_AUTH_CODEX_HOME` / `MH_AUTH_AGY_HOME`).
 
 Common flags: `--model`, `--workdir` (default: current directory), `--effort`, `--llm-proxy URL`
-(forward proxy for model traffic), `--dump-requests FILE` (append every request body as JSONL).
-`<program> help` lists all of them with their environment variables.
+(forward proxy for model traffic), `--user-agent UA` (`MH_USER_AGENT`), `--dump-requests FILE`
+(append every request body as JSONL). `<program> help` lists all of them with their environment
+variables.
 
 ## Use 1: run a task from the command line (`exec`)
 
